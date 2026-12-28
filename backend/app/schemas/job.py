@@ -19,6 +19,8 @@ class JobPostingCreate(JobPostingBase):
 
 class JobPostingResponse(JobPostingBase):
     id: UUID
+    fit_score: float = 0
+    preference_matches: list[str] = []
     match_percentage: float = 0.0
     missing_skills: List[str] = []
     created_at: datetime

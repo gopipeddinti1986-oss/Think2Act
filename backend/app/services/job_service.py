@@ -52,7 +52,16 @@ class JobService:
                 created_at=p.created_at
             )
             results.append(resp)
-        return results
+        from app.models.user import UserProfile
+        from sqlalchemy import select
+        prefs = await self.db.scalar(select(UserProfile.job_preferences).where(UserProfile.user_id==user_id)) or {}
+        filters = {k:prefs[k].casefold() for k in ("role","location","salary","experience") if prefs.get(k)}
+        for result in results:
+            values = dict(role=result.title,location=result.location,salary=result.salary_range,experience=result.description)
+            result.preference_matches = [k for k,v in filters.items() if v in (values[k] or "").casefold()]
+            result.fit_score = (round(result.match_percentage*.7 + 30*len(result.preference_matches)/len(filters),1)
+                                if filters else result.match_percentage)
+        return sorted(results,key=lambda item:item.fit_score,reverse=True)
 
     async def list_applications(self, user_id: UUID) -> List[JobApplicationResponse]:
         apps = await self.job_repo.list_applications(user_id)

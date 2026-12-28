@@ -1,3 +1,4 @@
+import {JobDiscovery,Practice} from '../CareerTools'
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient as api } from '@/services/api/client';
@@ -14,6 +15,7 @@ const blank = {
 };
 export type Job = typeof blank & {
   id: string;
+  fit_score:number; preference_matches:string[];
   match_percentage: number;
   missing_skills: string[];
   required_skills: { name: string; required_level: number }[];
@@ -54,6 +56,7 @@ export function JobsPage() {
           application.
         </p>
       </header>
+      <JobDiscovery/>
       <div className="panel">
         <h2>Import a listing</h2>
         <form
@@ -161,7 +164,7 @@ export function JobsPage() {
             <p>{[j.location, j.salary_range].filter(Boolean).join(' · ')}</p>
             {j.required_skills.length ? (
               <>
-                <b>{j.match_percentage}% skill match</b>
+                <b>{j.match_percentage}% skill match / {j.fit_score}% fit</b><p>{j.preference_matches.join(', ')}</p>
                 <p>
                   Average progress toward {j.required_skills[0].required_level}/100 for{' '}
                   {j.required_skills.map((s) => s.name).join(', ')}. Below target:{' '}
@@ -181,6 +184,8 @@ export function JobsPage() {
                   View posting
                 </a>
               )}
+              <Link to={'/interviews?job='+j.id}>Practice interview</Link>
+              {!!j.missing_skills.length&&<Practice kind="job" id={j.id}/>}
               <Link to={'/resume?job=' + j.id}>Tailor résumé</Link>
             </div>
             {!a ? (

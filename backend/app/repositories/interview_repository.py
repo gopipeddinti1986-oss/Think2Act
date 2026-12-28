@@ -9,10 +9,11 @@ from app.services.catalog import ROLES, PRACTICE
 from fastapi import HTTPException
 
 
-def prompts(role, kind, level):
+def prompts(role, kind, level, requirements=None):
     title = next((r for r in ROLES if role.lower() in r.lower() or r.lower() in role.lower()),
                  "Backend Software Engineer" if "backend" in role.lower() else "Software Engineer")
-    for index, skill in enumerate(list(ROLES[title])[:2]):
+    targets = [s["name"] for s in requirements or [] if s["name"] in PRACTICE]
+    for index, skill in enumerate(list(dict.fromkeys(targets+list(ROLES[title])))[:2]):
         drill, project, _ = PRACTICE[skill]
         if kind == "BEHAVIORAL":
             question = (f"How did you resolve a disagreement about {skill}?" if index == 0
@@ -66,12 +67,13 @@ class InterviewRepository:
         )
         return result.scalar_one_or_none()
 
-    async def create_session(self, user_id, role_title, session_type, difficulty):
+    async def create_session(self, user_id, role_title, session_type, difficulty, job=None):
         session = InterviewSession(user_id=user_id, role_title=role_title,
                                    session_type=session_type, status="IN_PROGRESS")
         extra = {"EASY": "Give a simple example.", "MEDIUM": "Explain your reasoning.",
                  "HARD": "Compare alternatives under time pressure and quantify the trade-off."}
-        for skill, prompt, reference in prompts(role_title, session_type, difficulty):
+        session.job_id = job.id if job else None
+        for skill, prompt, reference in prompts(role_title, session_type, difficulty,job.required_skills if job else None):
             session.questions.append(InterviewQuestion(
                 question_text=f"As a {role_title}: {prompt} {extra[difficulty]}",
                 target_skill=skill, difficulty=difficulty, ideal_answer=reference))

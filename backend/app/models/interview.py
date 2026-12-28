@@ -8,6 +8,7 @@ class InterviewSession(Base):
     __tablename__ = "interview_sessions"
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    job_id = Column(Uuid)
     user_id = Column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     role_title = Column(String(255), nullable=False)
     session_type = Column(String(50), default="TECHNICAL")  # TECHNICAL, SYSTEM_DESIGN, BEHAVIORAL

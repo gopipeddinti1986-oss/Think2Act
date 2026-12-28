@@ -26,6 +26,7 @@ class ResumeCreate(BaseModel):
 
 class ResumeResponse(BaseModel):
     id: UUID
+    job_id: UUID | None = None
     user_id: UUID
     title: str
     target_role: str

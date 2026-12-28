@@ -12,6 +12,7 @@ function Scenario({ roles, index, hours }: { roles: Role[]; index: number; hours
     queryFn: () => learningApi.getSkillGaps(selected),
   });
   const data = report.data;
+  const [weeks,project]=useState(4)
   const work = data?.gaps.reduce((sum, g) => sum + Math.ceil(g.gap / 10) * 2, 0) || 0;
   const [goal, created] = useState('');
   const plan = useMutation({
@@ -50,6 +51,10 @@ function Scenario({ roles, index, hours }: { roles: Role[]; index: number; hours
       </label>
       {data && (
         <>
+          <label>Projection in weeks<input type="number" min="1" max="104" value={weeks} onChange={e=>project(Math.max(1,Math.min(104,+e.target.value)))}/></label>
+          <p>With {hours*weeks} practice hours, distributing time in proportion to gaps covers {Math.min(100,Math.round(100*weeks*hours/Math.max(1,work)))}% of this plan. Actual skill growth depends on evidence.</p>
+          <details><summary>Skill map and projected levels</summary>
+          {data.gaps.map(g=><div className="py-2" key={g.skill_id}><strong>{g.skill_name}</strong><p>{g.current_level} to {Math.round(g.current_level+g.gap*Math.min(1,weeks*hours/Math.max(1,work)))} / target {g.required_level}</p><progress aria-label={g.skill_name} value={g.current_level} max={g.required_level}/></div>)}</details>
           <h2>
             {data.overall_readiness}% readiness · {Math.ceil(work / Math.max(1, hours))} weeks
           </h2>

@@ -40,7 +40,7 @@ class AIOrchestrator:
                 "tokens":sum(log.get("tokens", 0) for log in logs),
                 "last_mode":logs[0].get("mode") if logs else None}
 
-    async def process_user_message(self, user_id, message, history=None, *, breakdown=False):
+    async def process_user_message(self, user_id, message, history=None, *, breakdown=False, review_only=False):
         if not message.strip():
             raise HTTPException(422, "Enter a message.")
         await self.db.scalar(select(User.id).where(User.id == user_id).with_for_update())
@@ -70,7 +70,7 @@ class AIOrchestrator:
         tools = self.tool_manager.get_tool_definitions()
         if breakdown:
             tools = [t for t in tools if t["name"] == "create_task"]
-        tools = [t for t in tools if permitted(t["name"], prefs.permission)]
+        tools = [] if review_only else [t for t in tools if permitted(t["name"], prefs.permission)]
         provider = MockAIProvider() if prefs.local_only else self.ai_provider
         response = await provider.generate_response(prompt, messages, tools, context)
         raw = response.raw_response or {}
@@ -80,7 +80,7 @@ class AIOrchestrator:
         mode = usage["provider"] if raw else "local"
         proposals = []
         skipped = max(0, len(response.tool_calls) - 12)
-        for call in response.tool_calls[:12]:
+        for call in ([] if review_only else response.tool_calls[:12]):
             try:
                 proposal = self.tool_manager.proposal(call, context, breakdown)
                 if (proposal and call.name == "complete_task"

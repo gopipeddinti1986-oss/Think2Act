@@ -1,3 +1,4 @@
+import {Formats} from '../../jobs/CareerTools'
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient as api } from '@/services/api/client';
@@ -5,6 +6,7 @@ import { learningApi } from '@/services/api/learning';
 import type { Job } from '../../jobs/pages/JobsPage';
 
 type Version = {
+  job_id?:string;
   id: string;
   title: string;
   target_role: string;
@@ -131,7 +133,7 @@ export function ResumePage() {
               edit(v.raw_text || '');
               name(v.title);
               target(roles.data?.find((r) => r.name === v.target_role)?.name || role);
-              pick(jobs.data?.find((j) => j.title + ' at ' + j.company === v.target_role)?.id || '');
+              pick(v.job_id || '');
             }}
           >
             {v.title} · {new Date(v.created_at).toLocaleString()}
@@ -152,6 +154,7 @@ export function ResumePage() {
             >
               Download saved text
             </a>
+              <Formats id={current.id} text={current.raw_text||""}/>
             {Object.entries(current.parsed_sections).map(([section, lines]) => (
               <details key={section}>
                 <summary className="capitalize">{section}</summary>

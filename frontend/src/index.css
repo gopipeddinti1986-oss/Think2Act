@@ -63,3 +63,9 @@ main [id]:target { outline: 2px solid #818cf8; outline-offset: 3px; scroll-margi
 dialog.execution { margin: auto; max-height: 90dvh; overflow-y: auto; }
 dialog.execution:not([open]) { display:none; }
 .execution button:focus-visible {outline: 2px solid #67e8f9;outline-offset:3px;}
+
+@media print {
+ body:has(#print-resume) * {visibility:hidden}
+ body:has(#print-resume) #print-resume {display:block;visibility:visible;position:absolute;inset:0;background:white;color:black;padding:1cm;line-height:1.5}
+ body:has(#print-resume) :not(:has(#print-resume)):not(#print-resume) {display:none}
+}

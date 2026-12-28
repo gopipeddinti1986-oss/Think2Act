@@ -72,7 +72,7 @@ class ResumeRepository:
 
     async def create(self, user_id, title, target_role, raw_text, job):
         parts, score, tips = review(raw_text, target_role, job)
-        resume = Resume(user_id=user_id, title=title, target_role=target_role, raw_text=raw_text,
+        resume = Resume(user_id=user_id, job_id=job.id if job else None, title=title, target_role=target_role, raw_text=raw_text,
                         parsed_sections=parts, ats_score=score, suggestions=tips)
         self.db.add(resume)
         await self.db.commit()

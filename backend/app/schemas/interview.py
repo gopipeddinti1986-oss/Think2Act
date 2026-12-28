@@ -20,6 +20,7 @@ class InterviewQuestionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class InterviewSessionCreate(BaseModel):
+    job_id: UUID | None = None
     model_config = ConfigDict(str_strip_whitespace=True)
     role_title: str = Field(default="Backend Software Engineer", min_length=1, max_length=255)
     session_type: Literal["TECHNICAL", "BEHAVIORAL", "SYSTEM_DESIGN"] = "TECHNICAL"
@@ -32,6 +33,7 @@ class SubmitAnswerRequest(BaseModel):
 
 class InterviewSessionResponse(BaseModel):
     id: UUID
+    job_id: UUID | None = None
     user_id: UUID
     role_title: str
     session_type: str

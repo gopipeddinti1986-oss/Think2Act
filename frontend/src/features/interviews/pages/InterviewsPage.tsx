@@ -1,3 +1,4 @@
+import {Practice} from '../../jobs/CareerTools'
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient as api } from '@/services/api/client';
@@ -24,13 +25,14 @@ type Session = {
 };
 
 export function InterviewsPage() {
+  const job=new URLSearchParams(location.search).get('job')
   const cache = useQueryClient();
   const roles = useQuery({ queryKey: ['roles'], queryFn: learningApi.getRoles });
   const history = useQuery({ queryKey: ['practice'], queryFn: () => api.get<Session[]>('/interviews') });
   const [id, select] = useState(new URLSearchParams(location.search).get('item')||'');
   const active = history.data?.find((s) => s.id === id) || history.data?.[0];
   const start = useMutation({
-    mutationFn: (data: FormData) => api.post<Session>('/interviews', Object.fromEntries(data)),
+    mutationFn: (data: FormData) => api.post<Session>('/interviews', {...Object.fromEntries(data),job_id:job}),
     onSuccess: async (s) => {
       await history.refetch();
       select(s.id);
@@ -59,7 +61,7 @@ export function InterviewsPage() {
         }}
       >
         <label>
-          Practice role
+          {job?'Selected job requirements first, then fallback role':'Practice role'}
           <select name="role_title" required>
             {roles.data?.map((r) => <option key={r.id}>{r.name}</option>)}
           </select>
@@ -119,7 +121,7 @@ export function InterviewsPage() {
                       .map(([k, v]) => k + ' ' + v)
                       .join(' · ')}
                   </b>
-                  <p>{q.ai_feedback}</p>
+                  <p>{q.ai_feedback}</p><Practice kind="answer" id={q.id}/>
                   <details>
                     <summary>Reference points</summary>
                     <p>{q.ideal_answer}</p>

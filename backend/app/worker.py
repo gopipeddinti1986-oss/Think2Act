@@ -50,6 +50,12 @@ async def run_user(db, user, now):
                     await db.refresh(user, ["profile","connection_vault","email","id"])
         config["last_sync"] = local.strftime("%Y%m%d%H")
     messages = {}
+    if local.hour >= 8 and (user.profile.job_preferences or {}).get("discover") and config.get("last_discovery") != day:
+        from app.api.v1.career import discover_jobs
+        result = await discover_jobs(user,db)
+        if result["added"]:
+            messages["listings"] = f'{result["added"]} new job listings available for review.'
+        config["last_discovery"] = day
     if local.hour >= 8:
         if config.get("daily"):
             items = await reminders(user, db)
@@ -84,7 +90,7 @@ async def run_user(db, user, now):
 async def main():
     async with AsyncSessionLocal() as db:
         ids = list(await db.scalars(select(User.id).join(UserProfile).where(User.is_active.is_(True),
-                                                                           UserProfile.automation.is_not(None))))
+                                                                           (UserProfile.automation.is_not(None) | UserProfile.job_preferences.is_not(None)))))
     for key in ids:
         async with AsyncSessionLocal() as db:
             try:

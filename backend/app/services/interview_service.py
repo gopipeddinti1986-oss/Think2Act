@@ -21,7 +21,14 @@ class InterviewService:
         return [InterviewSessionResponse.model_validate(s) for s in sessions]
 
     async def start_session(self, user_id: UUID, data: InterviewSessionCreate) -> InterviewSessionResponse:
-        session = await self.interview_repo.create_session(user_id, data.role_title, data.session_type, data.difficulty)
+        job = None
+        if data.job_id:
+            from app.repositories.job_repository import JobRepository
+            job = await JobRepository(self.db).get_posting(data.job_id,user_id)
+            if not job:
+                raise HTTPException(404,"Job not found")
+        role = (job.title+" at "+job.company)[:255] if job else data.role_title
+        session = await self.interview_repo.create_session(user_id,role,data.session_type,data.difficulty,job)
         return InterviewSessionResponse.model_validate(session)
 
     async def get_session(self, user_id: UUID, session_id: UUID) -> InterviewSessionResponse:

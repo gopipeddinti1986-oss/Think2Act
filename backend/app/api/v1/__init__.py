@@ -52,3 +52,6 @@ api_router.include_router(workspace_router, tags=['Workspace'])
 
 from app.api.v1.connections import router as connections_router
 api_router.include_router(connections_router, prefix="/connections", tags=["Connections"])
+
+from app.api.v1.career import router as career_router
+api_router.include_router(career_router, prefix="/career",tags=["Career"])

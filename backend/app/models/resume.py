@@ -8,6 +8,7 @@ class Resume(Base):
     __tablename__ = "resumes"
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    job_id = Column(Uuid)
     user_id = Column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(255), nullable=False)
     target_role = Column(String(255), nullable=False)
