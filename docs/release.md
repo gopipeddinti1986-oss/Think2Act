@@ -55,3 +55,23 @@ Use separate Compose projects, databases, key sets, mailboxes and storage for st
 - Verify configuration with docker compose -f ops/compose.release.yml config --quiet. Before an authorized rollout, take and verify a separate pre-migration backup, run the migration service, then start the stack and confirm health. Use one scheduler replica. Its ten-minute cycle handles reminders, hourly sync and daily discovery only for opted-in accounts.
 - Schedule ops/monitor.py every minute with the same host environment and an optional approved HTTPS ALERT_WEBHOOK. Monitor exit codes independently, route slow response logs and delivery errors to the operator, test missed backup alerts, monitor certificate renewal, and reload nginx after certificate or API container changes. Keep the last known good image digest and pre-migration database snapshot available.
 - GitHub runs a disposable workload with four concurrent clients, registrations, milestone completion, account isolation and deletion. It verifies the Compose and proxy configuration, starts a disposable API and PostgreSQL and tests restore. It cannot validate production DNS, provider access, alert routing or real-data scale.
+
+## Beta release gates
+
+Keep staging access limited to approved testers. The public pages at /privacy and /terms are drafts. Resolve operator identity, contact details, retention, supported regions and review requirements before any public launch. The current automated checks use synthetic users. They do not establish production readiness on their own.
+
+Record the exact commit, test date, owner and outcome for each gate. A blank gate remains open.
+
+| Gate | Evidence required |
+| --- | --- |
+| Build and persistence | Successful CI, staging upgrade from a snapshot and isolated restoration |
+| Identity | Real test mailbox reset and expiry, authorized Google sign-in, disconnect and revoked consent |
+| Data boundaries | Confirm cross-account separation and export/delete handling for the configured providers |
+| Sync | Verify busy times across a timezone change, evidence deduplication and notification opt-out |
+| Career | Check title filters against an authorized board, validate exports and review coach quality |
+| Accessibility | Keyboard, focus order, contrast, screen reader, phone layout and zoom |
+| Feedback | Collect consented usability observations, resolve critical issues and record a retest |
+| Operations | Confirm TLS, backups, alert delivery and rollback on the approved hosting environment |
+| Release | Record operator approval and explicit public launch authorization |
+
+To review the beta, use the 28-day aggregate report in app.metrics. Compare onboarding, task completion, focus completion and feedback counts. These are event counts and unique account counts, not conversion rates. Keep raw feedback restricted to authorized operators.

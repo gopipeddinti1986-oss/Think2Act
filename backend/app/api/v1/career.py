@@ -137,17 +137,18 @@ async def feedback(key: UUID,user=Depends(get_current_user),db=Depends(get_db)):
 async def export(key: UUID,style: Literal["classic","modern"]="classic",user=Depends(get_current_user),db=Depends(get_db)):
     from docx import Document
     from docx.shared import Pt
-    from app.repositories.resume_repository import sections
     resume = await db.scalar(select(Resume).where(Resume.id==key,Resume.user_id==user.id))
     if not resume:
         raise HTTPException(404,"Version unavailable.")
     doc = Document()
     doc.styles["Normal"].font.name = "Calibri" if style=="modern" else "Georgia"
     doc.styles["Normal"].font.size = Pt(11)
-    for name, lines in sections(resume.raw_text or "").items():
-        if name!="intro":
-            doc.add_heading(name.upper() if style=="modern" else name.title(),1)
-        for line in lines:
+    import re
+    for raw_line in (resume.raw_text or "").splitlines():
+        line = re.sub(r"[\x00-\x08\x0b-\x1f]", "", raw_line)
+        if line.strip().lower().rstrip(":") in {"skills","experience","education","projects","summary","certifications","work experience","technical skills","professional experience"}:
+            doc.add_heading(line.upper() if style=="modern" else line,1)
+        else:
             doc.add_paragraph(line)
     data = BytesIO()
     doc.save(data)

@@ -69,3 +69,12 @@ dialog.execution:not([open]) { display:none; }
  body:has(#print-resume) #print-resume {display:block;visibility:visible;position:absolute;inset:0;background:white;color:black;padding:1cm;line-height:1.5}
  body:has(#print-resume) :not(:has(#print-resume)):not(#print-resume) {display:none}
 }
+
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #67e8f9; outline-offset: 3px; }
+@media (prefers-reduced-motion:reduce) {
+ *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+}
+@media(max-width: 440px) {
+ .execution input, .execution textarea, .execution select {font-size:16px}
+ main {overflow-wrap:anywhere}
+}

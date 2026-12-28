@@ -44,8 +44,9 @@ class LearningService:
             ))
         return results
 
-    async def compute_skill_gaps(self, user_id: UUID, role_id: Optional[UUID] = None) -> SkillGapReport:
-        await self.ensure_defaults()
+    async def compute_skill_gaps(self, user_id: UUID, role_id: Optional[UUID] = None, *, seed=True) -> SkillGapReport:
+        if seed:
+            await self.ensure_defaults()
         if not role_id:
             roles = await self.learning_repo.list_roles()
             if not roles:
@@ -166,7 +167,7 @@ class LearningService:
         user_id: UUID,
         data: GenerateRoadmapRequest, *, commit=True
     ) -> LearningPathResponse:
-        gap_report = await self.compute_skill_gaps(user_id, data.role_id)
+        gap_report = await self.compute_skill_gaps(user_id, data.role_id, seed=commit)
         
         from app.services.task_service import TaskService
         from app.services.catalog import PRACTICE

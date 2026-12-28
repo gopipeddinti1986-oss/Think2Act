@@ -116,6 +116,7 @@ export function RegisterPage() {
               <span>{submitting ? 'Creating account...' : 'Get Started with Think2Act'}</span>
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </button>
+            <p className="text-xs text-slate-300">Review the <Link className="underline" to="/terms">beta terms</Link> and <Link className="underline" to="/privacy">privacy overview</Link> before registering.</p>
           </form>
 
           <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">

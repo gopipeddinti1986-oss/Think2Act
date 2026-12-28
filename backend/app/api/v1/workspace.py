@@ -62,3 +62,21 @@ async def activity(key: UUID, user=Depends(get_current_user), db=Depends(get_db)
     if not record:
         raise HTTPException(404, "Activity not found")
     return dict(id=key, title=record.title, description=record.description, occurred_at=record.occurred_at)
+
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+from app.repositories.activity_repository import ActivityRepository
+
+
+class Feedback(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    topic: Literal["Usability","Accessibility","Bug","Suggestion"]
+    message: str = Field(min_length=1,max_length=2000)
+
+
+@router.post("/beta/feedback",status_code=201)
+async def feedback(data: Feedback,user=Depends(get_current_user),db=Depends(get_db)):
+    await ActivityRepository(db).create(user.id,"BETA_FEEDBACK",f"Beta feedback / {data.topic}",
+                                        description=data.message)
+    await db.commit()
+    return {"saved":True}

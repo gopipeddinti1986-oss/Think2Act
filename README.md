@@ -65,3 +65,17 @@ docker compose up --build
 Use Tasks to edit a deadline, goal, skills, priority or duration. Subtasks and prerequisites must finish before the parent or dependent task can complete. Deleting a prerequisite releases its links. Repeating tasks produce one new occurrence per completion using the prior deadline in the profile time zone. Monthly repeats clamp to the last day of a shorter month. Goal milestones are linked tasks.
 
 Drag planner blocks onto hourly targets or choose a precise time and date. The last 50 missed blocks can be moved without duplicating them. Decisions supports weighted criteria, tied recommendations, review dates and outcome notes. Use Ctrl/Cmd+K to search your workspace. Upgrade to migration 015 before starting the app.
+
+## Coaching and integrations
+
+Run migrations through 018_career. Use AI Coach > Weekly review to see the last seven days, manage optional memory, restrict proposals and set the planner budget. Remote feedback is opt-in per interview answer and uses the configured coach. Scores are local practice heuristics. Estimates use provider-reported token totals and an optional blended cost rate.
+
+Settings > Connected Accounts can authorize Google or Microsoft calendar availability and public GitHub evidence. Calendar synchronization is one-way and stores busy periods for the next 14 days. It does not edit the external calendar. A separate Google sign-in is available for new accounts after provider setup. Existing password identities are never merged automatically. Set up the optional worker as described in docs/release.md for scheduled notifications, hourly sync and daily Greenhouse discovery. Keep one scheduler active.
+
+Job preferences let you discover and privately save up to 25 matching listings at a time across four Greenhouse boards. Preference keywords use substring matching. The skills summary reflects saved listings only. Use the job card to start targeted interview practice and add tasks for missing skills. Resume versions show supporting work and offer TXT, DOCX and browser print/PDF export. Scenario projections are adjustable planning assumptions.
+
+## Beta experience
+
+Signed-out visitors can start the tour at / or /welcome. Signed-in users open /help for guidance and feedback. Feedback is stored in their activity history and available for export or deletion. Run python -m app.metrics from backend to read aggregate event counts and distinct account counts over 28 days. The report excludes task contents, email addresses and feedback text.
+
+Privacy and terms pages are draft product descriptions for review. Before public use, identify the responsible operator, publish support and privacy contacts, specify retention windows and approve the documents for the intended audience. No automatic deployment is configured.
