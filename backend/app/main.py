@@ -59,6 +59,8 @@ async def live():
 async def ready(db=Depends(get_db)):
     try:
         await db.execute(text("SELECT parent_id, recurrence, milestone FROM tasks LIMIT 0"))
+        await db.execute(text("SELECT job_preferences, automation, coach FROM user_profiles LIMIT 0"))
+        await db.execute(text("SELECT connection_vault FROM users LIMIT 0"))
     except Exception:
         raise HTTPException(503, "Database unavailable or migration pending")
     return {"status": "ready"}

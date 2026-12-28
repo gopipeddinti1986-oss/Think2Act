@@ -31,6 +31,17 @@ jobs:
       - run: python backend/tests/browser_smoke.py
         env:
           BROWSER_CHANNEL: chromium
+      - name: Validate release configuration with disposable paths
+        run: |
+          export STAGE=check DOMAIN=example.invalid RELEASE_IMAGE=think2act:check
+          export RUNTIME_ENV=/dev/null BACKUP_ENV=/dev/null BACKUP_DIR=/tmp TLS_DIR=/tmp PG_CA=/dev/null
+          docker compose -f ops/compose.release.yml config --quiet
+          python -m py_compile ops/monitor.py
+          sh -n ops/backup.sh
+          sh -n ops/verify-restore.sh
+          mkdir -p /tmp/check-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=example.invalid -keyout /tmp/check-tls/privkey.pem -out /tmp/check-tls/fullchain.pem
+          docker run --rm --add-host api:127.0.0.1 -v "$PWD/ops/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v /tmp/check-tls:/etc/think2act:ro nginx:stable-alpine nginx -t
       - name: Build the private release image
         run: docker build -t think2act:check .
       - name: Test disposable PostgreSQL, migrations, image and backup
@@ -51,6 +62,8 @@ jobs:
           curl -fsS http://127.0.0.1:8000/health/ready
           curl -fsS http://127.0.0.1:8000/jobs | grep -q 'id="root"'
           curl -fsS -o /dev/null -H "Content-Type: application/json" -d '{"email":"test@example.com","name":"CI","password":"LocalCheck123!"}' http://127.0.0.1:8000/api/v1/auth/register
+          python backend/tests/release_load.py
+          docker run --rm --network verify -e ENVIRONMENT=development -e DATABASE_URL="$db" think2act:check python -m app.worker
           docker cp ops postgres:/tmp/ops
           docker exec -e PGUSER=postgres -e PGDATABASE=checks postgres sh -ec 'file=$(sh /tmp/ops/backup.sh /tmp); sh /tmp/ops/verify-restore.sh "$file"'
       - uses: actions/upload-artifact@v4
