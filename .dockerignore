@@ -2,6 +2,7 @@
 !frontend/
 frontend/*
 !frontend/src/
+!frontend/public/
 !frontend/package*.json
 !frontend/*.config.*
 !frontend/tsconfig*.json

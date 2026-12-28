@@ -1,4 +1,5 @@
 from app.services.task_rules import actionable
+from app.services.connections import busy_slots
 from typing import List, Optional, Any
 from uuid import UUID
 from datetime import datetime, timezone, timedelta
@@ -43,6 +44,8 @@ class PlannerService:
 
         if task.status in ("CANCELLED", "COMPLETED"):
             raise HTTPException(409, "This task is no longer active.")
+        if busy_slots(await self.user_repo.get_by_id(user_id),data.start_at,data.end_at):
+            raise HTTPException(409, "This overlaps a connected calendar.")
         if await self.planner_repo.overlaps(user_id, data.start_at, data.end_at):
             raise HTTPException(409, "The proposed block overlaps another block.")
         entry = await self.planner_repo.create(user_id, data, commit=commit)
@@ -58,6 +61,8 @@ class PlannerService:
         end = utc(data.end_at or existing.end_at)
         if end <= start:
             raise HTTPException(400, "End time must be after start time.")
+        if busy_slots(await self.user_repo.get_by_id(user_id),start,end):
+            raise HTTPException(409, "This overlaps a connected calendar.")
         if any(e.id != entry_id for e in await self.planner_repo.overlaps(user_id, start, end)):
             raise HTTPException(409, "The proposed block overlaps another block.")
         data.start_at, data.end_at = start, end
@@ -98,7 +103,7 @@ class PlannerService:
             user_id, utc(day_range_start), utc(day_range_end)
         )
 
-        occupied_slots: List[tuple] = []
+        occupied_slots: List[tuple] = busy_slots(user, day_start, day_end)
         already_scheduled_task_ids = set()
         for e in existing_entries:
             if getattr(e, "status", None) != "CANCELLED":
@@ -190,6 +195,7 @@ class PlannerService:
 
         existing_entries = await self.planner_repo.list_by_user_and_range(uid, work_start, work_end)
         occupied_slots = [(utc(e.start_at), utc(e.end_at)) for e in existing_entries if getattr(e, "status", None) != "CANCELLED"]
+        occupied_slots.extend(busy_slots(await self.user_repo.get_by_id(uid),work_start,work_end))
         occupied_slots.sort(key=lambda x: x[0])
         already_scheduled_task_ids = {e.task_id for e in existing_entries if getattr(e, "task_id", None)}
 

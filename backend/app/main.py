@@ -68,6 +68,10 @@ if settings.STATIC_DIR:
     dist = Path(settings.STATIC_DIR)
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
 
+    @app.get("/notifications.js", include_in_schema=False)
+    def notification_worker():
+        return FileResponse(dist / "notifications.js", media_type="application/javascript")
+
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
         if path.startswith(("api/", "health/")):

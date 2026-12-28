@@ -9,6 +9,8 @@ class User(Base, TimeStampedModel):
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, index=True, nullable=False)
+    google_subject = Column(String(255), unique=True)
+    connection_vault = Column(Text)
     session_version = Column(Integer, nullable=False, default=0, server_default="0")
     reset_digest = Column(String(64))
     reset_until = Column(DateTime(timezone=True))
@@ -46,6 +48,7 @@ class UserProfile(Base, TimeStampedModel):
     work_start_time = Column(String(10), default="09:00", nullable=False)
     work_end_time = Column(String(10), default="18:00", nullable=False)
     preferred_sprint_minutes = Column(Integer, default=45, nullable=False)
+    automation = Column(JSON)
     coach = Column(JSON)
     notification_preferences = Column(JSON, default=dict, nullable=True)
 

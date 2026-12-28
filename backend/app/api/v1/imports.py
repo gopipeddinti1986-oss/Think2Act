@@ -84,6 +84,10 @@ async def import_items(data: ImportRequest, request: Request,
                 else await public_items(data.platform, data.handle))
     except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
         raise HTTPException(502, "Check the public handle or retry after the provider rate limit resets.")
+    return await save_items(data, rows, apply, user, db)
+
+
+async def save_items(data, rows, apply, user, db):
     service = SkillService(db)
     catalog = {s.name:s.id for s in await service.list_skills()}
     ids = {key: uuid5(NAMESPACE_URL, f"think2act/{data.platform}/{key}") for key, *_ in rows}

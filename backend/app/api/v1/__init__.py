@@ -49,3 +49,6 @@ api_router.include_router(settings_router, prefix="/settings", tags=["Settings"]
 
 from app.api.v1.workspace import router as workspace_router
 api_router.include_router(workspace_router, tags=['Workspace'])
+
+from app.api.v1.connections import router as connections_router
+api_router.include_router(connections_router, prefix="/connections", tags=["Connections"])

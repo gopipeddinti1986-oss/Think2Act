@@ -1,3 +1,4 @@
+import {GoogleLogin} from '../../settings/Connections'
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -98,6 +99,7 @@ export function LoginPage() {
             </button>
             <a href="/forgot-password" className="block text-center text-brand-300">Forgot password?</a>
           </form>
+          <GoogleLogin/>
 
           <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">
             <p className="text-sm text-slate-400">

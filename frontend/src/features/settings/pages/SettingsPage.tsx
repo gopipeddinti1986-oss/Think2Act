@@ -1,3 +1,4 @@
+import {Connections} from '../Connections'
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
@@ -25,7 +26,7 @@ export function SettingsPage() {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'career' | 'connections' | 'preferences' | 'privacy'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'career' | 'connections' | 'preferences' | 'privacy'> (new URLSearchParams(location.search).has('connections')?'connections':'profile');
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
   // Settings query
@@ -368,9 +369,10 @@ export function SettingsPage() {
       {/* Tab 3: Connected Accounts */}
       {activeTab === 'connections' && (
         <div className="bg-slate-900/70 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <Connections/>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold text-slate-100">External Integrations & Portfolios</h2>
-            <span className="text-xs text-slate-400">Verifies automated skill evidence & project sync</span>
+            <span className="text-xs text-slate-400">Public profile links</span>
           </div>
 
           <div className="space-y-4">

@@ -1,3 +1,4 @@
+import {Connected} from '@/features/settings/Connections'
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { AppShell } from '@/components/layout/AppShell';
@@ -52,6 +53,9 @@ export const router = createBrowserRouter([
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path:'/connect',element:<Connected/>
   },
   {
     path: '/forgot-password',
