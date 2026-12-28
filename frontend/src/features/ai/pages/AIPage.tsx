@@ -1,3 +1,4 @@
+import {CoachReview} from '../components/CoachReview'
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/services/api/client';
@@ -19,7 +20,7 @@ export function AIPage() {
   const activeConvId = selectedConvId === '' ? undefined : selectedConvId || conversations[0]?.id;
   const {data:usage} = useQuery({
     queryKey:['coach_usage'],
-    queryFn:()=>apiClient<{requests:number;limit:number;tokens:number;provider:string;last_mode?:string}>('/ai/usage'),
+    queryFn:()=>apiClient<{estimated_usd?:number;requests:number;limit:number;tokens:number;provider:string;last_mode?:string}>('/ai/usage'),
   });
 
   const { data: activeConv, isLoading: activeConvLoading } = useQuery({
@@ -97,9 +98,10 @@ export function AIPage() {
         </button>
       </div>
 
+      <CoachReview />
       {usage && <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
         <strong className="text-brand-300">{usage.provider === 'local' ? 'Local rules' : usage.provider}</strong>
-        {' · '}{usage.requests}/{usage.limit} requests today · {usage.tokens} reported tokens
+        {' · '}{usage.requests}/{usage.limit} requests today · {usage.tokens} reported tokens {usage.estimated_usd!=null&&(' / estimated $'+usage.estimated_usd)}
         {usage.last_mode && <span> · Last response from {usage.last_mode}</span>}
         {usage.provider !== 'local' && <p className="mt-2 text-xs">Sending shares recent messages, task and goal titles, availability and progress with the configured provider.</p>}
       </div>}

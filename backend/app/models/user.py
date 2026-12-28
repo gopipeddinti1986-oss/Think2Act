@@ -46,6 +46,7 @@ class UserProfile(Base, TimeStampedModel):
     work_start_time = Column(String(10), default="09:00", nullable=False)
     work_end_time = Column(String(10), default="18:00", nullable=False)
     preferred_sprint_minutes = Column(Integer, default=45, nullable=False)
+    coach = Column(JSON)
     notification_preferences = Column(JSON, default=dict, nullable=True)
 
     user = relationship("User", back_populates="profile")

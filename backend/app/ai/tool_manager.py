@@ -21,7 +21,9 @@ class Draft(BaseModel):
 
 class ToolManager:
     def get_tool_definitions(self):
-        return [tool.definition() for tool in (CreateTaskTool, ScheduleTaskTool, CompleteTaskTool)]
+        roadmap = {"name":"create_roadmap", "description":"Propose a learning plan for the current role benchmark.",
+                   "parameters":{"type":"object","properties":{}}}
+        return [roadmap] + [tool.definition() for tool in (CreateTaskTool, ScheduleTaskTool, CompleteTaskTool)]
 
     def proposal(self, call, context, breakdown):
         if call.name == "create_task":
@@ -36,6 +38,9 @@ class ToolManager:
             return dict(action_type="CREATE_TASK", target_type="TASK", payload=payload)
         if breakdown:
             return None
+        if call.name == "create_roadmap":
+            return dict(action_type="CREATE_ROADMAP", target_type="LEARNING",
+                        payload={"role_id": context["role_id"], "title": context["role_benchmark"] + " practice plan"})
         tid = str(UUID(str(call.arguments["task_id"])))
         if call.name == "complete_task":
             task = next(t for t in context["recent_tasks"] if t["id"] == tid)

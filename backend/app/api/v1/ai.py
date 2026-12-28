@@ -69,3 +69,18 @@ async def reject_action(
 ):
     service = AIService(db)
     return await service.reject_action(action_id, current_user.id)
+
+from app.services.coaching import Preferences, preferences, insights
+
+
+@router.get("/review")
+async def review(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    context = await AIService(db).orchestrator.gather_user_context(current_user.id)
+    return {**insights(context), "settings": await preferences(db, current_user.id)}
+
+
+@router.put("/preferences")
+async def personalize(data: Preferences, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    current_user.profile.coach = data.model_dump()
+    await db.commit()
+    return data

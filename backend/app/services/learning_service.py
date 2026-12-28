@@ -164,7 +164,7 @@ class LearningService:
     async def generate_learning_roadmap(
         self,
         user_id: UUID,
-        data: GenerateRoadmapRequest
+        data: GenerateRoadmapRequest, *, commit=True
     ) -> LearningPathResponse:
         gap_report = await self.compute_skill_gaps(user_id, data.role_id)
         
@@ -211,7 +211,10 @@ class LearningService:
                 )
                 seq += 1
 
-        await self.db.commit()
+        if commit:
+            await self.db.commit()
+        else:
+            await self.db.flush()
         full_path = await self.learning_repo.get_path_by_id(path.id, user_id)
         items_resp = [
             LearningPathItemResponse(

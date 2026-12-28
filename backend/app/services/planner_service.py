@@ -126,7 +126,12 @@ class PlannerService:
         ]
 
         priority_weight = {"URGENT": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
-        sorted_tasks = sorted(unscheduled_tasks, key=lambda t: priority_weight.get(t.priority, 1), reverse=True)
+        sorted_tasks = sorted(unscheduled_tasks, key=lambda t: (
+            not (t.due_at and utc(t.due_at) <= day_end), -priority_weight.get(t.priority, 1),
+            utc(t.due_at) if t.due_at else datetime.max.replace(tzinfo=timezone.utc)))
+        from app.services.coaching import preferences
+        budget = (await preferences(self.planner_repo.db, user_id)).daily_minutes
+        budget -= sum((end - start).total_seconds() / 60 for start, end in occupied_slots)
 
         suggestions: List[AutoScheduleSuggestion] = []
         total_planned_minutes = 0
@@ -134,6 +139,8 @@ class PlannerService:
 
         for task in sorted_tasks:
             duration = task.estimated_minutes or preferred_sprint
+            if total_planned_minutes + duration > budget:
+                continue
             dur_delta = timedelta(minutes=duration)
 
             candidate = current_slot

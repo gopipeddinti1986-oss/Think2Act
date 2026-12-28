@@ -72,6 +72,9 @@ class AIService:
         if action.status != "PENDING":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Action is already {action.status}.")
 
+        from app.services.coaching import preferences, permitted
+        if not permitted(action.action_type, (await preferences(self.db, user_id)).permission):
+            raise HTTPException(403, "Your coach permissions disable this action.")
         await self.ai_repo.claim(action_id, user_id)
         payload = action.payload or {}
 
@@ -106,6 +109,9 @@ class AIService:
                 ), commit=False
             )
 
+        elif action.action_type == "CREATE_ROADMAP":
+            from app.services.learning_service import LearningService, GenerateRoadmapRequest
+            await LearningService(self.db).generate_learning_roadmap(user_id, GenerateRoadmapRequest(**payload), commit=False)
         elif action.action_type == "COMPLETE_TASK":
             task_id = action.target_id or UUID(payload["task_id"])
             await TaskService(self.db).complete_task(task_id, user_id, commit=False)

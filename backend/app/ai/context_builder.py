@@ -26,7 +26,8 @@ class ContextBuilder:
 
         total, completed, pending, rate = await self.task_repo.get_summary_counts(user_id)
         tasks = await self.task_repo.list_by_user(user_id, limit=None)
-        pending_tasks = [t for t in tasks if t.status in ("TODO","IN_PROGRESS")]
+        from app.services.task_rules import actionable
+        pending_tasks = [t for t in actionable(tasks) if t.status in ("TODO","IN_PROGRESS")]
         pending_tasks.sort(key=lambda t: {"URGENT":0, "HIGH":1, "MEDIUM":2}.get(t.priority,3))
         goals = await self.goal_repo.list_by_user(user_id)
         active_goals = [g for g in goals if g.status in ("ACTIVE","NOT_STARTED","IN_PROGRESS")]
@@ -53,6 +54,7 @@ class ContextBuilder:
             "week": {"average":week.average_score, "completed":week.total_completed_tasks,
                      "focus_hours":week.total_focus_hours, "peak":week.peak_focus_time,
                      "estimation_accuracy":week.estimation_accuracy},
+            "role_id": str(gap_report.role_id),
             "role_benchmark": gap_report.role_name, "readiness":gap_report.overall_readiness,
             "user": {
                 "timezone":str(now.tzinfo),

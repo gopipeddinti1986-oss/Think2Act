@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     AI_PROVIDER: str = "mock"  # Options: mock, groq, openai, gemini
     AI_API_KEY: Optional[str] = None
     AI_MODEL: Optional[str] = None
+    AI_USD_PER_MILLION_TOKENS: float = 0
     AI_DAILY_LIMIT: int = 50
 
     # Storage for Uploaded Resumes and Documents

@@ -9,11 +9,24 @@ class MockAIProvider(BaseAIProvider):
         ctx = context or {}
         message = messages[-1]["content"].strip()
         text = message.lower()
+        notes = ctx.get("coach_notes", "")
         tasks = ctx.get("recent_tasks", [])
         gaps = ctx.get("skill_gaps", [])
         sprint = ctx.get("user", {}).get("preferred_sprint_minutes", 45)
         calls = []
-        if ctx.get("breakdown") or re.search(r"^(create|add|break down)\b", text):
+        if not ctx.get("breakdown") and ("roadmap" in text or "learning plan" in text) and ctx.get("role_id"):
+            content = "Review a learning plan for " + ctx["role_benchmark"] + " based on your current gaps."
+            calls.append(AIToolCall(name="create_roadmap", arguments={}))
+        elif not ctx.get("breakdown") and "break down" in text and ctx.get("active_goals"):
+            goal = next((g for g in ctx["active_goals"] if g["title"].casefold() in text), None)
+            if goal:
+                for stage in ["Define success for ", "Complete a first draft of ", "Review progress on "]:
+                    calls.append(AIToolCall(name="create_task", arguments={"title":(stage+goal["title"])[:255],
+                        "goal_id":goal["id"], "estimated_minutes":sprint}))
+                content = "Review these three steps for your goal."
+            else:
+                content = "Name an active goal to break it into linked steps."
+        elif ctx.get("breakdown") or re.search(r"^(create|add|break down)\b", text):
             thought = re.sub(r"^(?:create|add|break down)(?: a)?(?: tasks?)?[: ]+", "", message, flags=re.I)
             parts = re.split(r"[;\n,]+|\s+and\s+(?=apply|finish|update|test|build|review|write|study|learn|solve|submit|read|practice)", thought, flags=re.I)
             for part in parts:
@@ -79,4 +92,6 @@ class MockAIProvider(BaseAIProvider):
                 }))
         else:
             content = "I can break down a thought, propose a plan or review your progress."
+        if notes and not calls and not ctx.get("breakdown"):
+            content += " Your saved reminder: " + notes
         return AIProviderResponse(content="Local coach · " + content, tool_calls=calls)
