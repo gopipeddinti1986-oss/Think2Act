@@ -10,7 +10,9 @@ async def test_resume_ats_and_suggestions_flow(client):
     token = user.json()["token"]["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1. List / auto-create initial resume
+    saved = await client.post("/api/v1/resume", headers=headers, json={
+        "title": "V1", "target_role": "Data Analyst", "raw_text": "Skills\nPython"})
+    assert saved.json()["parsed_sections"] == {"skills": ["Python"]}
     resumes_resp = await client.get("/api/v1/resume", headers=headers)
     assert resumes_resp.status_code == 200
     resumes = resumes_resp.json()

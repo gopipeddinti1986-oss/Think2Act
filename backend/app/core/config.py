@@ -3,6 +3,13 @@ from typing import List, Optional
 from pydantic import model_validator
 
 class Settings(BaseSettings):
+    APP_ORIGIN: str = "http://localhost:5173"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    STATIC_DIR: str = ""
     PROJECT_NAME: str = "Think2Act"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
@@ -23,6 +30,16 @@ class Settings(BaseSettings):
             self.JWT_SECRET = self.SECRET_KEY
         if self.ENVIRONMENT == "production" and self.JWT_SECRET == "think2act_dev_secret_key_2026_local_only":
             raise ValueError("JWT_SECRET must be explicitly set to a secure key when ENVIRONMENT is 'production'.")
+        if self.ENVIRONMENT == "production":
+            from urllib.parse import urlsplit
+            origin = urlsplit(self.APP_ORIGIN)
+            if origin.scheme != "https" or not origin.hostname or origin.path or origin.query or origin.fragment or origin.username:
+                raise ValueError("Set APP_ORIGIN to the public HTTPS origin without a trailing slash")
+            if len(self.JWT_SECRET) < 32 or not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
+                raise ValueError("Production requires PostgreSQL and a strong JWT secret of at least 32 characters")
+            if not all([self.SMTP_HOST, self.SMTP_FROM, self.SMTP_USER, self.SMTP_PASSWORD]):
+                raise ValueError("Production requires SMTP delivery")
+            self.BACKEND_CORS_ORIGINS = [self.APP_ORIGIN]
         return self
 
     # Redis Cache & Queue

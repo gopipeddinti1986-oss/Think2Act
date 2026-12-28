@@ -17,7 +17,7 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 current_url = config.get_main_option("sqlalchemy.url")
 if not current_url or "postgresql+asyncpg://think2act:think2act_password@localhost:5432" in current_url:
-    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
@@ -39,6 +39,11 @@ def do_run_migrations(connection: Connection) -> None:
 async def run_async_migrations() -> None:
     cfg_section = dict(config.get_section(config.config_ini_section, {}))
     cfg_section["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url")
+    if settings.ENVIRONMENT == "production" and cfg_section["sqlalchemy.url"].startswith("postgresql+asyncpg://"):
+        from sqlalchemy.engine import make_url
+        url = make_url(cfg_section["sqlalchemy.url"]).difference_update_query(["sslmode", "channel_binding"])
+        cfg_section["sqlalchemy.url"] = url.render_as_string(hide_password=False)
+        cfg_section["sqlalchemy.connect_args"] = {"ssl": "verify-full"}
     connectable = async_engine_from_config(
         cfg_section,
         prefix="sqlalchemy.",

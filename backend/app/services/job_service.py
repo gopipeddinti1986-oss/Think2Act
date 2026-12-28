@@ -15,7 +15,7 @@ class JobService:
         self.activity_repo = ActivityRepository(db)
 
     async def list_matched_jobs(self, user_id: UUID) -> List[JobPostingResponse]:
-        postings = await self.job_repo.list_postings()
+        postings = await self.job_repo.list_postings(user_id)
         user_skills = await self.skill_repo.list_user_skills(user_id)
         user_skill_map = {us.skill.name.lower(): float(us.level) for us in user_skills if us.skill}
 
@@ -40,7 +40,7 @@ class JobService:
 
             avg_match = round((sum(matches) / len(matches)) * 100, 1) if matches else 0.0
             resp = JobPostingResponse(
-                id=p.id,
+                id=p.id, source_url=p.source_url,
                 title=p.title,
                 company=p.company,
                 location=p.location,
@@ -59,16 +59,18 @@ class JobService:
         return [JobApplicationResponse.model_validate(a) for a in apps]
 
     async def create_application(self, user_id: UUID, data: JobApplicationCreate) -> JobApplicationResponse:
-        job = await self.job_repo.get_posting(data.job_id)
+        job = await self.job_repo.get_posting(data.job_id, user_id)
         if not job:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job posting not found.")
+        if any(a.job_id == job.id for a in await self.job_repo.list_applications(user_id)):
+            raise HTTPException(409, "Application already tracked")
         app = await self.job_repo.create_application(user_id, data.job_id, data.status, data.notes)
 
         # Emit activity event
         await self.activity_repo.create_event(
             user_id=user_id,
             event_type="JOB_APPLICATION_CREATED",
-            title=f"Application submitted for {job.title} at {job.company}",
+            title=f"Tracking started for {job.title} at {job.company}",
             description=f"Status: {app.status}",
             entity_type="JOB_APPLICATION",
             entity_id=app.id,

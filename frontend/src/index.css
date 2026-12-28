@@ -46,3 +46,15 @@ body {
   .execution button:disabled { @apply opacity-50 cursor-default; }
   .execution [role=alert] { @apply text-sm text-rose-300; }
 }
+
+.career { max-width: 64rem; margin-inline: auto; display: grid; gap: 1.25rem; overflow-wrap: anywhere; }
+.career * { min-width: 0; }
+.career h1 { font-size: 1.85rem; font-weight: 800; letter-spacing: -.03em; }
+.career h2 { font-size: 1.15rem; font-weight: 700; }
+.career p, .career small { color: #b3c1d6; line-height: 1.6; }
+.career .panel { display: grid; gap: .9rem; align-content: start; }
+.career .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.career summary { cursor: pointer; font-weight: 600; }
+.career input, .career select, .career textarea { color-scheme: dark; max-width: 100%; }
+.career :focus-visible { outline: 3px solid #67e8f9; outline-offset: 3px; }
+.career button { justify-self: start; }

@@ -11,13 +11,6 @@ class DecisionService:
 
     async def list_decisions(self, user_id: UUID) -> List[DecisionResponse]:
         decisions = await self.decision_repo.list_by_user(user_id)
-        if not decisions:
-            init_d = await self.decision_repo.create(
-                user_id=user_id,
-                title="Career Path Strategy: Startup vs High-Scale SaaS",
-                description="Comparative multi-factor evaluation of offer leverage, growth velocity, and architectural learning."
-            )
-            return [DecisionResponse.model_validate(init_d)]
         return [DecisionResponse.model_validate(d) for d in decisions]
 
     async def create_decision(self, user_id: UUID, data: DecisionCreate) -> DecisionResponse:
@@ -42,6 +35,10 @@ class DecisionService:
         if not decision:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Decision not found.")
         
+        if (data.option_id not in {o.id for o in decision.options}
+                or data.criterion_id not in {c.id for c in decision.criteria}
+                or not 0 <= data.score <= 10):
+            raise HTTPException(422, "Check the option, criterion and score.")
         updated = await self.decision_repo.update_score(
             decision_id=decision_id,
             option_id=data.option_id,

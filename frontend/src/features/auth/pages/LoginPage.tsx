@@ -96,6 +96,7 @@ export function LoginPage() {
               <span>{submitting ? 'Authenticating...' : 'Sign in to Think2Act'}</span>
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </button>
+            <a href="/forgot-password" className="block text-center text-brand-300">Forgot password?</a>
           </form>
 
           <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">

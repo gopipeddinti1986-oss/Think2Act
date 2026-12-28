@@ -33,8 +33,8 @@ class AuthService:
                 password_hash=hashed_pwd,
                 commit=False
             )
-            access_tok = create_access_token(user.id)
-            refresh_tok = create_refresh_token(user.id)
+            access_tok = create_access_token(user.id, version=user.session_version)
+            refresh_tok = create_refresh_token(user.id, version=user.session_version)
 
             # Log Activity Event
             await self.activity_repo.create(
@@ -67,8 +67,8 @@ class AuthService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Account is inactive."
             )
-        access_tok = create_access_token(user.id)
-        refresh_tok = create_refresh_token(user.id)
+        access_tok = create_access_token(user.id, version=user.session_version)
+        refresh_tok = create_refresh_token(user.id, version=user.session_version)
 
         # Log Activity Event
         try:
@@ -103,13 +103,13 @@ class AuthService:
                 detail="Malformed token subject."
             )
         user = await self.user_repo.get_by_id(user_id)
-        if not user or not user.is_active:
+        if not user or not user.is_active or payload.get("ver", 0) != user.session_version:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="User account not found or inactive."
             )
-        new_access = create_access_token(user.id)
-        new_refresh = create_refresh_token(user.id)
+        new_access = create_access_token(user.id, version=user.session_version)
+        new_refresh = create_refresh_token(user.id, version=user.session_version)
 
         return AuthResponse(
             user=AuthUserResponse.model_validate(user),

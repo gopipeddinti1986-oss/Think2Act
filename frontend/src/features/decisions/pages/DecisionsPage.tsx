@@ -1,145 +1,219 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { decisionsApi, Decision } from '@/services/api/decisions';
-import { 
-  Scale, 
-  Sparkles, 
-  CheckCircle2, 
-  ArrowRight, 
-  Plus, 
-  Sliders, 
-  Award,
-  Layers
-} from 'lucide-react';
+import { apiClient as api } from '@/services/api/client';
+import { learningApi, Role } from '@/services/api/learning';
+import { decisionsApi } from '@/services/api/decisions';
+import { Link } from 'react-router-dom';
+
+function Scenario({ roles, index, hours }: { roles: Role[]; index: number; hours: number }) {
+  const [selected, choose] = useState(roles[index]?.id || roles[0].id);
+  const report = useQuery({
+    queryKey: ['scenario', selected],
+    queryFn: () => learningApi.getSkillGaps(selected),
+  });
+  const data = report.data;
+  const work = data?.gaps.reduce((sum, g) => sum + Math.ceil(g.gap / 10) * 2, 0) || 0;
+  const [goal, created] = useState('');
+  const plan = useMutation({
+    mutationFn: async () => {
+      const goal_id =
+        goal ||
+        (
+          await api.post<{ id: string }>('/goals', {
+            title: 'Prepare for ' + data?.role_name,
+            category: 'CAREER',
+          })
+        ).id;
+      created(goal_id);
+      return learningApi.generateRoadmap({ role_id: selected, goal_id });
+    },
+  });
+  return (
+    <article className="panel">
+      <label>
+        Career path {index + 1}
+        <select
+          disabled={plan.isPending}
+          value={selected}
+          onChange={(e) => {
+            choose(e.target.value);
+            created('');
+            plan.reset();
+          }}
+        >
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {data && (
+        <>
+          <h2>
+            {data.overall_readiness}% readiness · {Math.ceil(work / Math.max(1, hours))} weeks
+          </h2>
+          <p>
+            {work} practice hours across {data.total_gaps} gaps
+          </p>
+          {data.gaps.slice(0, 3).map((g) => (
+            <div key={g.skill_id}>
+              <b>
+                {g.skill_name} · {g.current_level}/{g.required_level}
+              </b>
+              <p>{g.recommended_action}</p>
+            </div>
+          ))}
+          {plan.isSuccess ? (
+            <Link to="/learning">View roadmap</Link>
+          ) : (
+            <button className="primary" disabled={plan.isPending} onClick={() => plan.mutate()}>
+              {goal ? 'Retry roadmap' : 'Create goal and roadmap'}
+            </button>
+          )}
+        </>
+      )}
+      {(report.error || plan.error) && <p role="alert">{(report.error || plan.error)?.message}</p>}
+    </article>
+  );
+}
 
 export function DecisionsPage() {
-  const queryClient = useQueryClient();
-
-  const { data: decisions = [], isLoading } = useQuery({
-    queryKey: ['decisions'],
-    queryFn: () => decisionsApi.list(),
+  const cache = useQueryClient();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: learningApi.getRoles });
+  const decisions = useQuery({ queryKey: ['decisions'], queryFn: decisionsApi.list });
+  const [id, pick] = useState('');
+  const active = decisions.data?.find((d) => d.id === id) || decisions.data?.[0];
+  const [hours, set] = useState(5);
+  const change = useMutation({
+    mutationFn: (act: () => Promise<unknown>) => act(),
+    onSuccess: () => cache.invalidateQueries(),
   });
-
-  const activeDecision = decisions[0];
-
-  const updateScoreMutation = useMutation({
-    mutationFn: ({ optionId, criterionId, score }: { optionId: string; criterionId: string; score: number }) => {
-      if (!activeDecision) throw new Error('No active decision');
-      return decisionsApi.updateScore(activeDecision.id, {
-        option_id: optionId,
-        criterion_id: criterionId,
-        score,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['decisions'] });
-    },
+  const goal = useMutation({
+    mutationFn: (title: string) =>
+      api.post('/goals', { title, description: active?.title, category: 'CAREER' }),
+    onSuccess: () => cache.invalidateQueries(),
   });
-
-  if (isLoading || !activeDecision) {
-    return (
-      <div className="space-y-6 animate-pulse max-w-5xl">
-        <div className="h-10 bg-slate-900 rounded-xl w-64" />
-        <div className="h-44 bg-slate-900 rounded-3xl" />
-        <div className="h-64 bg-slate-900 rounded-3xl" />
-      </div>
-    );
-  }
-
+  const error = roles.error || decisions.error || change.error || goal.error;
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-100 tracking-tight flex items-center space-x-2.5">
-            <Scale className="w-6 h-6 text-brand-400" />
-            <span>Decision Simulator</span>
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Deterministic multi-factor criteria evaluation with transparent weighted scoring algorithms.
-          </p>
-        </div>
-      </div>
-
-      {/* Decision Header */}
-      <div className="p-6 bg-slate-900/80 border border-slate-800 rounded-3xl space-y-2 shadow-sm">
-        <div className="flex items-center space-x-2 text-xs font-bold text-brand-400 uppercase tracking-wider">
-          <Sparkles className="w-4 h-4" />
-          <span>Strategic Decision Framework</span>
-        </div>
-        <h2 className="text-xl font-bold text-slate-100">{activeDecision.title}</h2>
-        <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">
-          {activeDecision.description}
+    <section className="execution career">
+      <header>
+        <h1>Compare career paths</h1>
+        <p>
+          Explore a practice schedule using your skill gaps. Each block of up to ten missing points gets
+          two hours. This is a planning assumption.
         </p>
-      </div>
-
-      {/* Decision Options Matrix */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {activeDecision.options.map((opt, idx) => {
-          const isLeader = idx === 0 || opt.total_score >= 8.0;
-          return (
-            <div
-              key={opt.id}
-              className={`p-6 rounded-3xl border flex flex-col justify-between space-y-6 transition-all ${
-                isLeader
-                  ? 'bg-slate-900/90 border-brand-500/40 shadow-xl'
-                  : 'bg-slate-900/60 border-slate-800'
-              }`}
-            >
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    {isLeader && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20 uppercase">
-                        Recommended Choice
-                      </span>
-                    )}
-                    <h3 className="text-base font-bold text-slate-100 mt-1.5">{opt.name}</h3>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <div className="text-2xl font-black text-brand-400">{opt.total_score}</div>
-                    <span className="text-[9px] font-bold text-slate-500 uppercase">Weighted Score</span>
-                  </div>
-                </div>
-
-                {/* Criteria Scoring Sliders */}
-                <div className="space-y-3 pt-2 border-t border-slate-800/80">
-                  {activeDecision.criteria.map((crit) => {
-                    const existingScore = opt.scores.find((s) => s.criterion_id === crit.id)?.score || 7.0;
-                    return (
-                      <div key={crit.id} className="space-y-1">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-300 font-medium">{crit.name}</span>
-                          <span className="text-slate-400 font-bold">{existingScore}/10</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="10"
-                          step="0.5"
-                          value={existingScore}
-                          onChange={(e) => updateScoreMutation.mutate({
-                            optionId: opt.id,
-                            criterionId: crit.id,
-                            score: parseFloat(e.target.value)
-                          })}
-                          className="w-full accent-brand-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-800/80 text-center">
-                <span className="text-[11px] text-slate-400">
-                  Criteria Weighted Factor: <span className="font-bold text-slate-200">100% Deterministic</span>
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+      </header>
+      <label>
+        Hours per week
+        <input
+          type="number"
+          min="1"
+          max="80"
+          value={hours}
+          onChange={(e) => set(Math.max(1, Math.min(80, +e.target.value)))}
+        />
+      </label>
+      {!!roles.data?.length && (
+        <div className="pair">
+          {[0, 1].map((i) => (
+            <Scenario key={i} roles={roles.data} index={i} hours={hours} />
+          ))}
+        </div>
+      )}
+      <form
+        className="panel"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          change.mutate(async () => {
+            const d = await decisionsApi.create({
+              title: String(data.get('title')),
+              options: data.getAll('option').map(String),
+              criteria: ['Growth', 'Schedule fit', 'Interest'].map((name) => ({
+                name,
+                weight: Number(data.get(name)),
+              })),
+            });
+            pick(d.id);
+          });
+        }}
+      >
+        <h2>Weigh a decision</h2>
+        <label>
+          Decision title
+          <input name="title" required maxLength={255} />
+        </label>
+        <div className="pair">
+          {['A', 'B'].map((k) => (
+            <label key={k}>
+              Option {k}
+              <input name="option" required maxLength={150} />
+            </label>
+          ))}
+        </div>
+        <p>Choose weights from 1 to 5. Ratings start at 5 out of 10. The total is a weighted average.</p>
+        <div className="pair">
+          {['Growth', 'Schedule fit', 'Interest'].map((n) => (
+            <label key={n}>
+              {n}
+              <input type="number" name={n} min="1" max="5" defaultValue={3} required />
+            </label>
+          ))}
+        </div>
+        <button disabled={change.isPending}>Save comparison</button>
+      </form>
+      {error && <p role="alert">{error.message}</p>}
+      {active && (
+        <>
+          <label>
+            Saved decisions
+            <select value={active.id} onChange={(e) => pick(e.target.value)}>
+              {decisions.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="pair">
+            {active.options.map((o) => (
+              <article key={o.id} className="panel">
+                <h2>
+                  {o.name} · {o.total_score}/10
+                </h2>
+                {active.criteria.map((c) => (
+                  <label key={c.id}>
+                    {c.name} (weight {c.weight})
+                    <select
+                      disabled={change.isPending}
+                      value={o.scores.find((s) => s.criterion_id === c.id)?.score ?? 5}
+                      onChange={(e) => {
+                        const score = +e.target.value;
+                        change.mutate(() =>
+                          decisionsApi.updateScore(active.id, {
+                            option_id: o.id,
+                            criterion_id: c.id,
+                            score,
+                          }),
+                        );
+                      }}
+                    >
+                      {Array.from({ length: 21 }, (_, i) => (
+                        <option key={i}>{i / 2}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                <button disabled={goal.isPending} onClick={() => goal.mutate(o.name)}>
+                  Turn into goal
+                </button>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+      {goal.isSuccess && <Link to="/goals">View saved goal</Link>}
+    </section>
   );
 }

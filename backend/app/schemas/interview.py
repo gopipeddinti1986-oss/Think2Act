@@ -1,4 +1,5 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 from uuid import UUID
 from datetime import datetime
 from typing import Optional, List, Dict, Any
@@ -19,12 +20,15 @@ class InterviewQuestionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class InterviewSessionCreate(BaseModel):
-    role_title: str = "Backend Software Engineer"
-    session_type: str = "TECHNICAL"
+    model_config = ConfigDict(str_strip_whitespace=True)
+    role_title: str = Field(default="Backend Software Engineer", min_length=1, max_length=255)
+    session_type: Literal["TECHNICAL", "BEHAVIORAL", "SYSTEM_DESIGN"] = "TECHNICAL"
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] = "MEDIUM"
 
 class SubmitAnswerRequest(BaseModel):
     question_id: UUID
-    answer: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    answer: str = Field(min_length=1, max_length=8000)
 
 class InterviewSessionResponse(BaseModel):
     id: UUID

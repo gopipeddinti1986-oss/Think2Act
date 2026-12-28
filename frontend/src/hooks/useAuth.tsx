@@ -58,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    void authApi.logout().catch(() => undefined)
     localStorage.removeItem('t2a_token');
     localStorage.removeItem('t2a_user');
     setToken(null);

@@ -1,9 +1,12 @@
 from pydantic import BaseModel, ConfigDict
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, date
+from typing import Literal
+Stage = Literal['SAVED', 'APPLIED', 'OA', 'INTERVIEW', 'OFFER', 'REJECTED', 'WITHDRAWN']
 from typing import Optional, List, Dict, Any
 
 class JobPostingBase(BaseModel):
+    source_url: str | None = None
     title: str
     company: str
     location: str
@@ -16,7 +19,7 @@ class JobPostingCreate(JobPostingBase):
 
 class JobPostingResponse(JobPostingBase):
     id: UUID
-    match_percentage: float = 85.0
+    match_percentage: float = 0.0
     missing_skills: List[str] = []
     created_at: datetime
 
@@ -40,17 +43,18 @@ class ApplicationEventResponse(BaseModel):
 
 class JobApplicationCreate(BaseModel):
     job_id: UUID
-    status: str = "SAVED"
+    status: Stage = "SAVED"
     notes: Optional[str] = None
 
 class JobApplicationUpdateStatus(BaseModel):
-    status: str
+    status: Stage
 
 class JobApplicationResponse(BaseModel):
     id: UUID
     user_id: UUID
     job_id: UUID
-    status: str
+    status: Stage
+    follow_up_at: date | None = None
     applied_at: Optional[datetime] = None
     notes: Optional[str] = None
     created_at: datetime

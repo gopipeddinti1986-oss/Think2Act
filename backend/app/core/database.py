@@ -30,7 +30,7 @@ if database_url.startswith("postgresql+asyncpg://"):
 
     # The local Compose service uses a private network without TLS.
     if url.host != "postgres" or settings.ENVIRONMENT != "development":
-        connect_args = {"ssl": "require"}
+        connect_args = {"ssl": "verify-full" if settings.ENVIRONMENT == "production" else "require"}
 
 
 # Create database engine

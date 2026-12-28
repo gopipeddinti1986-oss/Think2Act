@@ -11,7 +11,10 @@ async def test_job_matching_and_applications_flow(client):
     token = user.json()["token"]["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1. List Matched Jobs
+    posted = await client.post("/api/v1/jobs", headers=headers, json={
+        "title": "Developer", "company": "Example", "description": "Python and SQL"})
+    assert posted.status_code == 201
+    assert len(posted.json()["missing_skills"]) == 2
     jobs_resp = await client.get("/api/v1/jobs", headers=headers)
     assert jobs_resp.status_code == 200
     jobs = jobs_resp.json()

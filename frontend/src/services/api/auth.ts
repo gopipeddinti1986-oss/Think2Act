@@ -26,6 +26,7 @@ export const authApi = {
 
   logout: () =>
     apiClient<{ message: string }>('/auth/logout', {
+      keepalive: true,
       method: 'POST',
     }),
 };

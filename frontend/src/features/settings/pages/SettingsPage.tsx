@@ -516,6 +516,7 @@ export function SettingsPage() {
       {/* Tab 5: Privacy & Data */}
       {activeTab === 'privacy' && (
         <div className="space-y-6">
+          <a className="block text-brand-300" href="/forgot-password?change=1">Change password</a>
           {/* Export card */}
           <div className="bg-slate-900/70 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl">
             <div className="flex items-center space-x-3">

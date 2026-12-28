@@ -1,168 +1,176 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { resumeApi } from '@/services/api/resume';
-import { 
-  FileText, 
-  Sparkles, 
-  CheckCircle2, 
-  ArrowRight, 
-  Layers, 
-  Zap,
-  TrendingUp,
-  AlertCircle
-} from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { apiClient as api } from '@/services/api/client';
+import { learningApi } from '@/services/api/learning';
+import type { Job } from '../../jobs/pages/JobsPage';
+
+type Version = {
+  id: string;
+  title: string;
+  target_role: string;
+  raw_text: string;
+  ats_score: number;
+  created_at: string;
+  parsed_sections: Record<string, string[] | string>;
+  suggestions: { id: string; recommended_text: string; impact_reason: string; is_applied: boolean }[];
+};
 
 export function ResumePage() {
-  const queryClient = useQueryClient();
-
-  const { data: resumes = [], isLoading } = useQuery({
-    queryKey: ['resumes'],
-    queryFn: () => resumeApi.list(),
-  });
-
-  const activeResume = resumes[0];
-
-  const applyMutation = useMutation({
-    mutationFn: (suggestionId: string) => {
-      if (!activeResume) throw new Error('No resume loaded');
-      return resumeApi.applySuggestion(activeResume.id, suggestionId);
+  const versions = useQuery({ queryKey: ['versions'], queryFn: () => api.get<Version[]>('/resume') });
+  const jobs = useQuery({ queryKey: ['privateJobs'], queryFn: () => api.get<Job[]>('/jobs') });
+  const roles = useQuery({ queryKey: ['roles'], queryFn: learningApi.getRoles });
+  const [job, pick] = useState(new URLSearchParams(location.search).get('job') || '');
+  const [role, target] = useState('Backend Software Engineer');
+  const [title, name] = useState('My résumé');
+  const [text, edit] = useState('');
+  const [id, select] = useState('');
+  const current = versions.data?.find((v) => v.id === id);
+  const parse = useMutation({
+    mutationFn: async (file: File) => {
+      if (file.size > 3000000) throw Error('Choose a file up to 3 MB');
+      const body = new FormData();
+      body.append('file', file);
+      edit((await api<{ text: string }>('/resume/parse', { method: 'POST', body })).text);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['resumes'] });
+  });
+  const save = useMutation({
+    mutationFn: async () => {
+      const listing = jobs.data?.find((j) => j.id === job);
+      const version = await api.post<Version>('/resume', {
+        title,
+        target_role: listing ? (listing.title + ' at ' + listing.company).slice(0, 255) : role,
+        job_id: job || null,
+        raw_text: text,
+      });
+      await versions.refetch();
+      select(version.id);
     },
   });
-
-  if (isLoading || !activeResume) {
-    return (
-      <div className="space-y-6 animate-pulse max-w-5xl">
-        <div className="h-10 bg-slate-900 rounded-xl w-64" />
-        <div className="h-36 bg-slate-900 rounded-3xl" />
-        <div className="h-64 bg-slate-900 rounded-3xl" />
-      </div>
-    );
-  }
-
+  const review = useMutation({
+    mutationFn: async (tip: string) => {
+      await api.post('/resume/' + id + '/suggestions/' + tip + '/apply', {});
+      await versions.refetch();
+    },
+  });
+  const error = parse.error || save.error || versions.error || review.error || jobs.error;
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-100 tracking-tight flex items-center space-x-2.5">
-            <FileText className="w-6 h-6 text-brand-400" />
-            <span>Resume & ATS Optimizer</span>
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Grounded resume enhancement backed by real execution evidence and market ATS benchmarks.
-          </p>
+    <section className="execution career">
+      <header>
+        <h1>Résumé studio</h1>
+        <p>Import or paste a draft. Check the extracted text before saving a private version.</p>
+      </header>
+      <form
+        className="panel"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <label>
+          Import PDF or DOCX (3 MB max)
+          <input
+            type="file"
+            accept=".pdf,.docx"
+            disabled={parse.isPending}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) parse.mutate(f);
+            }}
+          />
+        </label>
+        <div className="pair">
+          <label>
+            Version title
+            <input required value={title} onChange={(e) => name(e.target.value)} />
+          </label>
+          <label>
+            Target job
+            <select value={job} onChange={(e) => pick(e.target.value)}>
+              <option value="">Use a role benchmark</option>
+              {jobs.data?.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title} · {j.company}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      </div>
-
-      {/* Top ATS Score Hero Card */}
-      <div className="p-8 bg-gradient-to-br from-slate-900 via-slate-900 to-brand-950/40 border border-brand-500/30 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="flex items-center space-x-2 text-brand-400 text-xs font-bold uppercase tracking-wider">
-            <Sparkles className="w-4 h-4" />
-            <span>Target Role Alignment</span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-100">{activeResume.title}</h2>
-          <p className="text-xs text-slate-400">
-            Targeting: <span className="font-semibold text-slate-200">{activeResume.target_role}</span>
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-4 bg-slate-950/60 border border-slate-800 rounded-2xl p-4 shrink-0">
-          <div className="text-center">
-            <div className="text-3xl font-black text-brand-400">{Math.round(activeResume.ats_score)}/100</div>
-            <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">ATS Score</p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2-Column: Live Resume Sections & ATS Suggestions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Parsed Resume Sections (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="bg-slate-900/70 border border-slate-800 rounded-3xl p-6 space-y-4">
-            <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider">Professional Summary</h3>
-            <p className="text-xs text-slate-300 leading-relaxed p-4 bg-slate-950/50 border border-slate-850 rounded-2xl">
-              {activeResume.parsed_sections?.summary || 'No summary configured.'}
+        {!job && (
+          <label>
+            Role benchmark
+            <select value={role} onChange={(e) => target(e.target.value)}>
+              {roles.data?.map((r) => <option key={r.id}>{r.name}</option>)}
+            </select>
+          </label>
+        )}
+        <label>
+          Résumé text
+          <textarea
+            required
+            rows={12}
+            maxLength={60000}
+            placeholder="Use headings such as Skills, Experience, Projects and Education on separate lines."
+            value={text}
+            onChange={(e) => edit(e.target.value)}
+          />
+        </label>
+        <button className="primary" disabled={save.isPending || parse.isPending}>
+          Save and score version
+        </button>
+      </form>
+      {error && <p role="alert">{error.message}</p>}
+      <div className="panel">
+        <h2>Saved versions</h2>
+        {versions.data?.map((v) => (
+          <button
+            className="chip"
+            aria-pressed={id === v.id}
+            key={v.id}
+            onClick={() => {
+              select(v.id);
+              edit(v.raw_text || '');
+              name(v.title);
+              target(roles.data?.find((r) => r.name === v.target_role)?.name || role);
+              pick(jobs.data?.find((j) => j.title + ' at ' + j.company === v.target_role)?.id || '');
+            }}
+          >
+            {v.title} · {new Date(v.created_at).toLocaleString()}
+          </button>
+        ))}
+        {current && (
+          <>
+            <h2>
+              {current.ats_score}/100 · {current.target_role}
+            </h2>
+            <p>
+              Draft checklist only. Target skills contribute 40 points, sections 30, actions and results
+              30. A target without recognized skills earns no coverage points.
             </p>
-
-            <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider pt-2">Experience Bullets</h3>
-            <div className="space-y-2.5">
-              {activeResume.parsed_sections?.experience?.map((exp, idx) => (
-                <div key={idx} className="text-xs text-slate-300 p-3.5 bg-slate-950/50 border border-slate-850 rounded-2xl leading-relaxed">
-                  • {exp}
-                </div>
-              ))}
-            </div>
-
-            <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider pt-2">Verified Skill Stack</h3>
-            <div className="flex flex-wrap gap-2">
-              {activeResume.parsed_sections?.skills?.map((s, idx) => (
-                <span key={idx} className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs text-brand-300 font-semibold">
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: AI ATS Improvement Recommendations (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">AI Impact Recommendations</h3>
-            <span className="text-xs text-brand-400 font-bold">{activeResume.suggestions.length} available</span>
-          </div>
-
-          <div className="space-y-4">
-            {activeResume.suggestions.map((sugg) => (
-              <div
-                key={sugg.id}
-                className="p-5 bg-slate-900/80 border border-slate-800 rounded-3xl space-y-3 shadow-sm"
-              >
-                <div className="flex items-center justify-between text-[10px] font-bold">
-                  <span className="px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20 uppercase">
-                    {sugg.suggestion_type}
-                  </span>
-                  <span className="text-slate-500 uppercase">{sugg.section}</span>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div>
-                    <span className="text-[10px] text-slate-500 uppercase font-bold">Current:</span>
-                    <p className="text-slate-400 italic line-through mt-0.5">{sugg.current_text}</p>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-emerald-400 uppercase font-bold">Optimized for ATS:</span>
-                    <p className="text-slate-200 font-medium mt-0.5">{sugg.recommended_text}</p>
-                  </div>
-                </div>
-
-                {sugg.impact_reason && (
-                  <p className="text-[11px] text-slate-400 leading-relaxed bg-slate-950/40 p-2.5 rounded-xl border border-slate-850">
-                    💡 {sugg.impact_reason}
-                  </p>
-                )}
-
-                <div className="pt-2">
-                  {!sugg.is_applied ? (
-                    <button
-                      onClick={() => applyMutation.mutate(sugg.id)}
-                      className="w-full py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl shadow-md shadow-brand-500/20 transition-all cursor-pointer"
-                    >
-                      Apply Optimization (+8 ATS)
-                    </button>
-                  ) : (
-                    <div className="text-center text-xs font-bold text-emerald-400 py-1">
-                      Applied to Resume ✓
-                    </div>
-                  )}
-                </div>
+            <a
+              download="resume.txt"
+              href={'data:text/plain;charset=utf-8,' + encodeURIComponent(current.raw_text || '')}
+            >
+              Download saved text
+            </a>
+            {Object.entries(current.parsed_sections).map(([section, lines]) => (
+              <details key={section}>
+                <summary className="capitalize">{section}</summary>
+                <p className="whitespace-pre-line">{Array.isArray(lines) ? lines.join('\n') : lines}</p>
+              </details>
+            ))}
+            {current.suggestions.map((s) => (
+              <div key={s.id}>
+                <b>{s.recommended_text}</b>
+                <p>{s.impact_reason}</p>
+                <button disabled={s.is_applied || review.isPending} onClick={() => review.mutate(s.id)}>
+                  {s.is_applied ? 'Reviewed' : 'Mark reviewed'}
+                </button>
               </div>
             ))}
-          </div>
-        </div>
+            <small>Edit the draft and save another version to recalculate the score.</small>
+          </>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

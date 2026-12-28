@@ -9,6 +9,9 @@ from app.schemas.auth import (
     AuthUserResponse, RefreshTokenRequest
 )
 
+from app.services import recovery
+from fastapi import BackgroundTasks
+
 router = APIRouter()
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -43,6 +46,22 @@ async def get_me(
 
 @router.post("/logout")
 async def logout(
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
+    current_user.session_version += 1
+    await db.commit()
     return {"message": "Successfully logged out."}
+
+@router.post("/forgot-password")
+async def forgot(data: recovery.Forgot, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    return await recovery.request_link(db, data.email, tasks)
+
+
+@router.post("/reset-password")
+async def reset(data: recovery.Reset, db: AsyncSession = Depends(get_db)):
+    return await recovery.replace_password(db, data)
+
+
+@router.post("/change-password")
+async def change(data: recovery.Change, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await recovery.replace_password(db, data, user)

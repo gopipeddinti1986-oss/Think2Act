@@ -180,40 +180,24 @@ async def export_user_data(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    goals_res = await db.execute(select(Goal).where(Goal.user_id == current_user.id))
-    goals = goals_res.scalars().all()
+    from app.services.account import owned_rows
+    result = {"export_timestamp": datetime.now(timezone.utc).isoformat(),
+              "user": {"id": current_user.id, "name": current_user.name, "email": current_user.email}}
+    for table, condition in owned_rows(current_user.id):
+        result[table.name] = [dict(row) for row in (await db.execute(select(table).where(condition))).mappings()]
+    result["skills"] = result["user_skills"]
+    return result
 
-    tasks_res = await db.execute(select(Task).where(Task.user_id == current_user.id))
-    tasks = tasks_res.scalars().all()
-
-    skills_res = await db.execute(select(UserSkill).where(UserSkill.user_id == current_user.id))
-    skills = skills_res.scalars().all()
-
-    evidence_res = await db.execute(select(Evidence).where(Evidence.user_id == current_user.id))
-    evidence_items = evidence_res.scalars().all()
-
-    decisions_res = await db.execute(select(Decision).where(Decision.user_id == current_user.id))
-    decisions = decisions_res.scalars().all()
-
-    return {
-        "export_timestamp": datetime.now(timezone.utc).isoformat(),
-        "user": {
-            "id": str(current_user.id),
-            "name": current_user.name,
-            "email": current_user.email
-        },
-        "goals": [{"id": str(g.id), "title": g.title, "priority": g.priority, "status": g.status} for g in goals],
-        "tasks": [{"id": str(t.id), "title": t.title, "status": t.status, "estimated_minutes": t.estimated_minutes, "actual_minutes": t.actual_minutes} for t in tasks],
-        "skills": [{"skill_id": str(s.skill_id), "level": float(s.level), "confidence": float(s.confidence)} for s in skills],
-        "evidence": [{"id": str(e.id), "source_type": e.source_type, "strength": float(e.strength), "description": e.description} for e in evidence_items],
-        "decisions": [{"id": str(d.id), "title": d.title, "status": d.status} for d in decisions],
-    }
 
 @router.delete("/account", status_code=status.HTTP_200_OK)
 async def delete_account(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    await db.delete(current_user)
+    from app.services.account import owned_rows
+    from sqlalchemy import delete
+    for table, condition in reversed(owned_rows(current_user.id)):
+        await db.execute(table.delete().where(condition))
+    await db.execute(delete(User).where(User.id == current_user.id))
     await db.commit()
     return {"message": "Account deleted successfully."}

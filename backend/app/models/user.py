@@ -9,6 +9,9 @@ class User(Base, TimeStampedModel):
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, index=True, nullable=False)
+    session_version = Column(Integer, nullable=False, default=0, server_default="0")
+    reset_digest = Column(String(64))
+    reset_until = Column(DateTime(timezone=True))
     password_hash = Column(String(255), nullable=False)
     name = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)

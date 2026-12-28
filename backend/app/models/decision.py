@@ -14,8 +14,8 @@ class Decision(Base):
     category = Column(String(100), default="CAREER")  # CAREER, PROJECT, TIME_ALLOCATION, TECHNICAL
     status = Column(String(50), default="DRAFT")  # DRAFT, EVALUATED, DECIDED
     recommended_option_id = Column(Uuid, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     options = relationship("DecisionOption", back_populates="decision", cascade="all, delete-orphan", lazy="selectin")
     criteria = relationship("DecisionCriterion", back_populates="decision", cascade="all, delete-orphan", lazy="selectin")
@@ -28,7 +28,7 @@ class DecisionOption(Base):
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     total_score = Column(Float, default=0.0)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     decision = relationship("Decision", back_populates="options")
     scores = relationship("DecisionScore", back_populates="option", cascade="all, delete-orphan", lazy="selectin")
@@ -40,7 +40,7 @@ class DecisionCriterion(Base):
     decision_id = Column(Uuid, ForeignKey("decisions.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(255), nullable=False)  # Time, Risk, Effort, Career Impact, Compensation
     weight = Column(Float, default=1.0)  # 1.0 to 5.0
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     decision = relationship("Decision", back_populates="criteria")
     scores = relationship("DecisionScore", back_populates="criterion", cascade="all, delete-orphan", lazy="selectin")
@@ -53,7 +53,7 @@ class DecisionScore(Base):
     criterion_id = Column(Uuid, ForeignKey("decision_criteria.id", ondelete="CASCADE"), nullable=False, index=True)
     score = Column(Float, default=5.0)  # 1 to 10 scale
     rationale = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     option = relationship("DecisionOption", back_populates="scores")
     criterion = relationship("DecisionCriterion", back_populates="scores")

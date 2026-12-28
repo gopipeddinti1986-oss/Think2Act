@@ -20,7 +20,21 @@ The bell shows upcoming deadlines and scheduled blocks within 15 minutes, overdu
 
 Daily analytics follow the profile time zone. A session counts on the day it finishes. The daily score gives up to 50 points each for task completion and productive time as a fraction of tracked time. Missing inputs contribute zero. Daily tasks include completions, scheduled or due work and new undated tasks. Manually reported minutes count only for completed tasks without timer history. Prior saved snapshots are preserved.
 
-Job listings, resume scoring, interview practice and the initial decision example include demonstration data. The default coach is rule-based. The readiness benchmark uses the built-in role catalog.
+## Career tools
+
+- **Jobs** accepts pasted descriptions or public Greenhouse board tokens. Review the first 100 results before saving a private listing. Matching averages capped skill-level ratios against the target you set. A missing catalog skill counts as zero. Track stages, notes and follow-up dates in the app. No application is sent.
+- **Résumé** extracts text from a text PDF (12 pages maximum) or DOCX up to 3 MB. Check the text and edit it before saving. The parser does not retain the uploaded file. Saved text, sections and feedback stay in your account. Choose a listing or role, revise and compare saved versions, then download text. Marking advice reviewed never adds claims or increases scores. The checklist is a local heuristic.
+- **Interviews** provides technical, behavioral and system design practice with three difficulty levels, a follow-up and a report. The local rubric uses term overlap, detail and reasoning cues. Treat results as practice signals. Qualifying skill answers feed the evidence history.
+- **Decisions** compares two practice schedules using skill gaps, converts a path to a goal and learning plan, and lets you rate options with weighted criteria. Weekly estimates reflect the displayed assumptions.
+- **Settings** includes password changes, account export and permanent deletion. Forgotten passwords require the mail settings in the [release guide](docs/release.md). Password changes and server logout invalidate previous sessions.
+
+Existing example records are preserved on upgrade. Global sample postings are hidden from new searches. Historical résumé drafts may contain example text from earlier versions. Check any old draft before reusing it.
+
+## Release preparation
+
+Revision 014 adds posting ownership, follow-up dates and account recovery. Run migrations before updating the service. See [release checks, backup and rollback](docs/release.md). The verification workflow does not publish or deploy the app.
+
+ The default coach is rule-based. The readiness benchmark uses the built-in role catalog.
 
 ## Coach and learning
 

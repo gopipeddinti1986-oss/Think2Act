@@ -85,12 +85,12 @@ class DecisionRepository:
             tot = 0.0
             tot_w = 0.0
             for crit in crit_objs:
-                base_score = 8.5 if "AI Startup" in opt.name and "Growth" in crit.name else 7.5
+                base_score = 5.0
                 sc = DecisionScore(
                     option_id=opt.id,
                     criterion_id=crit.id,
                     score=base_score,
-                    rationale=f"High score on {crit.name} based on multi-factor market analysis."
+                    rationale="Neutral starting value"
                 )
                 self.db.add(sc)
                 tot += base_score * crit.weight

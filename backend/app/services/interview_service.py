@@ -18,13 +18,10 @@ class InterviewService:
 
     async def list_sessions(self, user_id: UUID) -> List[InterviewSessionResponse]:
         sessions = await self.interview_repo.list_by_user(user_id)
-        if not sessions:
-            init_s = await self.interview_repo.create_session(user_id, "Backend Software Engineer", "TECHNICAL")
-            return [InterviewSessionResponse.model_validate(init_s)]
         return [InterviewSessionResponse.model_validate(s) for s in sessions]
 
     async def start_session(self, user_id: UUID, data: InterviewSessionCreate) -> InterviewSessionResponse:
-        session = await self.interview_repo.create_session(user_id, data.role_title, data.session_type)
+        session = await self.interview_repo.create_session(user_id, data.role_title, data.session_type, data.difficulty)
         return InterviewSessionResponse.model_validate(session)
 
     async def get_session(self, user_id: UUID, session_id: UUID) -> InterviewSessionResponse:
@@ -41,6 +38,12 @@ class InterviewService:
         q = await self.interview_repo.submit_answer(session_id, data.question_id, data.answer)
         if not q:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found.")
+
+        if all(item.user_answer for item in session.questions):
+            weakest = min(session.questions, key=lambda item: item.score)
+            session.overall_score = round(sum(item.score for item in session.questions) / len(session.questions), 1)
+            session.summary_feedback = f"Review {weakest.target_skill}. {weakest.ai_feedback}"
+            session.status = "COMPLETED"
 
         # Feed back into Evidence & Skill Graph if skill exists
         if q.target_skill and q.score >= 40.0:

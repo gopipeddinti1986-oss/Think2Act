@@ -6,10 +6,6 @@ import { MobileBottomNav } from './MobileBottomNav';
 export function AppShell() {
   const { pathname } = useLocation();
   const notices: Record<string, string> = {
-    '/jobs': 'Sample jobs for practice. Tracking an application here does not send it to an employer.',
-    '/resume': 'Demo only. Scores and suggestions use a sample resume with fictional experience.',
-    '/interviews': 'Practice questions use a fixed question bank. Scores estimate keyword overlap and answer length.',
-    '/decisions': 'The initial career comparison is an example. Scores use the weights and ratings shown.',
     '/learning': 'Readiness is an estimate based on the built-in role requirements.',
   };
   return (

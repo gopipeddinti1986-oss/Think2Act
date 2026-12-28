@@ -14,7 +14,7 @@ class InterviewSession(Base):
     status = Column(String(50), default="IN_PROGRESS")  # IN_PROGRESS, COMPLETED
     overall_score = Column(Float, default=0.0)
     summary_feedback = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     questions = relationship("InterviewQuestion", back_populates="session", cascade="all, delete-orphan", lazy="selectin")
 
@@ -31,6 +31,6 @@ class InterviewQuestion(Base):
     ai_feedback = Column(Text, nullable=True)
     ideal_answer = Column(Text, nullable=True)
     score = Column(Float, default=0.0)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     session = relationship("InterviewSession", back_populates="questions")

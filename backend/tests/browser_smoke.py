@@ -85,6 +85,59 @@ def exercise(browser, base):
         page.get_by_label("Thought", exact=True).fill("Review arrays and test sorting")
         page.get_by_text("Ask coach", exact=False).first.click()
         page.get_by_text("Approve and save 2").wait_for()
+        import httpx
+        from concurrent.futures import ThreadPoolExecutor
+        headers = {"Authorization": "Bearer " + page.evaluate("localStorage.getItem('t2a_token')")}
+        with httpx.Client(base_url=base, headers=headers, timeout=10) as client:
+            def check(i):
+                result = client.get(["/health/ready", "/api/v1/auth/me", "/api/v1/jobs"][i % 3])
+                result.raise_for_status()
+                return result.elapsed.total_seconds()
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                times = sorted(pool.map(check, range(60)))
+                print(f"60 reads, concurrency 4, p95 {times[56]*1000:.0f} ms")
+                assert times[56] < 3
+        page.goto(base + "/jobs")
+        page.get_by_label("Job title").fill("Developer")
+        page.get_by_label("Company", exact=True).fill("Example")
+        page.get_by_label("Job description").fill("Python, SQL and FastAPI")
+        page.get_by_text("Save listing", exact=True).click()
+        page.get_by_text("Track application", exact=True).click()
+        page.get_by_label("Notes", exact=True).fill("Call on Friday")
+        page.get_by_text("Save follow-up", exact=True).click()
+        page.get_by_text("History (2)").wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.get_by_text("Tailor résumé").click()
+        page.locator("textarea").first.fill("Skills\nPython\nExperience\nBuilt API tests")
+        page.get_by_text("Save and score version").click()
+        page.get_by_text("Download saved text").wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.goto(base + "/interviews")
+        page.get_by_text("Start interview", exact=True).click()
+        for remaining in [2, 1, 0]:
+            page.get_by_label("Your answer").first.fill("I tested a change because the result matters.")
+            with page.expect_response(lambda r: r.url.endswith("/answer")):
+                page.get_by_text("Submit answer", exact=True).first.click()
+            if remaining == 2:
+                page.get_by_text("Follow-up on", exact=False).first.wait_for()
+            page.wait_for_function("n => document.querySelectorAll('textarea').length === n", arg=remaining)
+        page.get_by_text("Practice report", exact=False).wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.goto(base + "/decisions")
+        page.get_by_text("Create goal and roadmap").first.click()
+        page.get_by_text("View roadmap", exact=True).wait_for()
+        page.get_by_label("Decision title").fill("My path")
+        page.get_by_label("Option A").fill("Backend")
+        page.get_by_label("Option B").fill("Frontend")
+        page.get_by_text("Save comparison", exact=True).click()
+        page.get_by_text("Turn into goal", exact=True).first.click()
+        page.get_by_text("View saved goal").wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.goto(base + "/forgot-password?change=1")
+        page.get_by_label("Current password").fill("ExamplePass123!")
+        page.get_by_label("New password").fill("ChangedExample123!")
+        page.get_by_text("Update password", exact=True).click()
+        page.get_by_text("Password updated. Sign in again.").wait_for()
         assert not issues, issues
         print("Browser smoke passed")
     except Exception:
@@ -100,17 +153,13 @@ def main():
     with tempfile.TemporaryDirectory() as temp, socket.socket() as sock:
         os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + (Path(temp)/"browser.db").as_posix()
         os.environ["AI_PROVIDER"] = "mock"
+        os.environ["STATIC_DIR"] = str(dist)
         cfg = Config("alembic.ini")
         cfg.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL"])
         command.upgrade(cfg, "head")
         from app.main import app
         from app.core.database import engine
         app.router.add_event_handler("shutdown", engine.dispose)
-        app.mount("/assets", StaticFiles(directory=dist / "assets"))
-
-        @app.get("/{path:path}")
-        def index(path: str):
-            return FileResponse(dist / "index.html")
 
         sock.bind(("127.0.0.1", 0))
         base = "http://127.0.0.1:" + str(sock.getsockname()[1])

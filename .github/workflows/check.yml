@@ -1,0 +1,53 @@
+name: Verify release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+      AI_PROVIDER: mock
+      VITE_API_URL: /api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -r backend/requirements.txt playwright
+      - run: python -m pytest -q
+        working-directory: backend
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: python -m playwright install --with-deps chromium
+      - run: python backend/tests/browser_smoke.py
+        env:
+          BROWSER_CHANNEL: chromium
+      - name: Build the private release image
+        run: docker build -t think2act:check .
+      - name: Test disposable PostgreSQL, migrations, image and backup
+        run: |
+          docker network create verify
+          docker run -d --network verify --name postgres -e POSTGRES_PASSWORD=localcheck -e POSTGRES_DB=checks postgres:16
+          for i in {1..45}; do docker exec postgres pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
+          db=postgresql+asyncpg://postgres:localcheck@postgres/checks
+          docker run --rm --network verify -e ENVIRONMENT=development -e DATABASE_URL="$db" think2act:check python -m alembic upgrade head
+          docker run -d --network verify --name api -p 127.0.0.1:8000:8000 -e ENVIRONMENT=development -e DATABASE_URL="$db" think2act:check
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://localhost:8000/health/ready
+          curl -fsS http://localhost:8000/jobs | grep -q 'id="root"'
+          curl -fsS -o /dev/null -H "Content-Type: application/json" -d '{"email":"test@example.com","name":"CI","password":"LocalCheck123!"}' http://localhost:8000/api/v1/auth/register
+          docker cp ops postgres:/tmp/ops
+          docker exec -e PGUSER=postgres -e PGDATABASE=checks postgres sh -ec 'file=$(sh /tmp/ops/backup.sh /tmp); sh /tmp/ops/verify-restore.sh "$file"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-frontend
+          path: frontend/dist
+          retention-days: 7
