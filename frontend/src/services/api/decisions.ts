@@ -34,6 +34,9 @@ export interface Decision {
   description?: string;
   category: string;
   status: string;
+  chosen_option_id?:string;
+  outcome?:string;
+  review_date?:string;
   recommended_option_id?: string;
   created_at: string;
   updated_at: string;

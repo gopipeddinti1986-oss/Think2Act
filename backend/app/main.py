@@ -58,7 +58,7 @@ async def live():
 @app.get("/health/ready")
 async def ready(db=Depends(get_db)):
     try:
-        await db.execute(text("SELECT session_version FROM users LIMIT 0"))
+        await db.execute(text("SELECT parent_id, recurrence, milestone FROM tasks LIMIT 0"))
     except Exception:
         raise HTTPException(503, "Database unavailable or migration pending")
     return {"status": "ready"}

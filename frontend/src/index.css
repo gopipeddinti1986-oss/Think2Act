@@ -58,3 +58,8 @@ body {
 .career input, .career select, .career textarea { color-scheme: dark; max-width: 100%; }
 .career :focus-visible { outline: 3px solid #67e8f9; outline-offset: 3px; }
 .career button { justify-self: start; }
+
+main [id]:target { outline: 2px solid #818cf8; outline-offset: 3px; scroll-margin-top: 6rem; }
+dialog.execution { margin: auto; max-height: 90dvh; overflow-y: auto; }
+dialog.execution:not([open]) { display:none; }
+.execution button:focus-visible {outline: 2px solid #67e8f9;outline-offset:3px;}

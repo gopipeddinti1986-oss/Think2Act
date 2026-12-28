@@ -1,3 +1,4 @@
+from app.services.task_rules import actionable
 from typing import List, Optional, Any
 from uuid import UUID
 from datetime import datetime, timezone, timedelta
@@ -51,6 +52,8 @@ class PlannerService:
         existing = await self.planner_repo.get_by_id(entry_id, user_id)
         if not existing:
             raise HTTPException(404, "Planner entry not found.")
+        if existing.status in ("COMPLETED", "CANCELLED") or existing.task.status in ("COMPLETED", "CANCELLED"):
+            raise HTTPException(409, "Only active or missed blocks can be moved.")
         start = utc(data.start_at or existing.start_at)
         end = utc(data.end_at or existing.end_at)
         if end <= start:
@@ -118,7 +121,7 @@ class PlannerService:
         # Get pending tasks
         pending_tasks = await self.task_repo.list_by_user(user_id, limit=None)
         unscheduled_tasks = [
-            t for t in pending_tasks 
+            t for t in actionable(pending_tasks)
             if t.id not in already_scheduled_task_ids and t.status in ("TODO", "IN_PROGRESS")
         ]
 
@@ -175,8 +178,8 @@ class PlannerService:
     ) -> dict:
         uid = UUID(str(user_id)) if not isinstance(user_id, UUID) else user_id
         work_start, work_end = utc(work_start), utc(work_end)
-        pending_tasks = await self.task_repo.list_by_user(uid)
-        active_tasks = [t for t in pending_tasks if str(t.status) not in ("COMPLETED", "CANCELLED")]
+        pending_tasks = await self.task_repo.list_by_user(uid, limit=None)
+        active_tasks = [t for t in actionable(pending_tasks) if str(t.status) not in ("COMPLETED", "CANCELLED")]
 
         existing_entries = await self.planner_repo.list_by_user_and_range(uid, work_start, work_end)
         occupied_slots = [(utc(e.start_at), utc(e.end_at)) for e in existing_entries if getattr(e, "status", None) != "CANCELLED"]

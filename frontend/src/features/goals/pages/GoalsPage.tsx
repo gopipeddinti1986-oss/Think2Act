@@ -5,7 +5,17 @@ import { GoalModal } from '../components/GoalModal';
 import { Target, Plus, Trash2, Calendar, Tag, CheckCircle2 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 
+import { WorkEditor, useAllTasks } from '../../execution/WorkEditor';
+import type { Goal, Task } from '@/types';
+import { tasksApi } from '@/services/api/tasks';
+
 export function GoalsPage() {
+  const [editor, open] = useState<{ goal?: Goal; milestoneFor?: Goal; task?: Task } | null>(null);
+  const { data: tasks = [] } = useAllTasks();
+  const finish = useMutation({
+    mutationFn: (id: string) => tasksApi.complete(id),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
   const [modalOpen, setModalOpen] = useState(false);
   const queryClient = useQueryClient();
 
@@ -18,7 +28,7 @@ export function GoalsPage() {
     mutationFn: (data: CreateGoalInput) => goalsApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['goals'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries();
     },
   });
 
@@ -26,7 +36,7 @@ export function GoalsPage() {
     mutationFn: (id: string) => goalsApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['goals'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries();
     },
   });
 
@@ -84,6 +94,7 @@ export function GoalsPage() {
           {goals.map((goal) => (
             <div
               key={goal.id}
+              id={goal.id}
               className="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between hover:border-slate-700 transition-all group shadow-sm"
             >
               <div>
@@ -96,15 +107,46 @@ export function GoalsPage() {
                     {goal.priority}
                   </span>
                   <button
-                    onClick={() => deleteMutation.mutate(goal.id)}
-                    className="text-slate-500 hover:text-rose-400 p-1 transition-colors opacity-0 group-hover:opacity-100"
+                    onClick={() => {
+                      if (window.confirm('Delete this goal and keep its tasks?'))
+                        deleteMutation.mutate(goal.id);
+                    }}
+                    className="text-slate-500 hover:text-rose-400 p-1 transition-colors "
                     title="Delete Goal"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
 
+                <div className="execution flex gap-3 text-xs mb-3">
+                  <button onClick={() => open({ goal })}>Edit goal</button>
+                  <button onClick={() => open({ milestoneFor: goal })}>Add milestone</button>
+                </div>
                 <h3 className="text-base font-bold text-slate-100">{goal.title}</h3>
+                <p className="text-xs text-slate-300 my-2">
+                  {goal.status} - {goal.calculated_progress}% complete{' '}
+                  {goal.target_date && ' - Due ' + goal.target_date}
+                </p>
+                <progress
+                  aria-label="Goal progress"
+                  value={goal.calculated_progress}
+                  max="100"
+                  className="w-full accent-indigo-500"
+                />
+                {tasks
+                  .filter((t) => t.goal_id === goal.id && t.milestone)
+                  .map((t) => (
+                    <div key={t.id} className="execution flex justify-between gap-2 py-2 text-sm">
+                      <button onClick={() => open({ task: t })}>{t.title}</button>
+                      {t.status === 'COMPLETED' ? (
+                        'Done'
+                      ) : (
+                        <button disabled={finish.isPending} onClick={() => finish.mutate(t.id)}>
+                          Complete
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 {goal.description && (
                   <p className="text-xs text-slate-400 mt-2 line-clamp-3 leading-relaxed">
                     {goal.description}
@@ -127,6 +169,8 @@ export function GoalsPage() {
         </div>
       )}
 
+      {finish.error && <p role="alert">{finish.error.message}</p>}
+      {editor && <WorkEditor {...editor} goals={goals} tasks={tasks} close={() => open(null)} />}
       <GoalModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}

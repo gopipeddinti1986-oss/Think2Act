@@ -154,7 +154,7 @@ export function JobsPage() {
         const a = apps.data?.find((x) => x.job_id === j.id);
         const path = '/jobs/applications/' + a?.id;
         return (
-          <article key={j.id} className="panel">
+          <article key={j.id} id={j.id} className="panel">
             <h2>
               {j.title} · {j.company}
             </h2>

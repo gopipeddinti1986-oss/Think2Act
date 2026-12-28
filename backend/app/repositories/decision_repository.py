@@ -122,7 +122,7 @@ class DecisionRepository:
         else:
             ds = DecisionScore(option_id=option_id, criterion_id=criterion_id, score=score, rationale=rationale)
             self.db.add(ds)
-        await self.db.commit()
+        await self.db.flush()
 
         # Re-compute total scores
         dec = await self.get_by_id(decision_id)
@@ -134,5 +134,10 @@ class DecisionRepository:
                 tot = sum(s.score * crit_map.get(s.criterion_id, 1.0) for s in scores)
                 w_tot = sum(crit_map.get(s.criterion_id, 1.0) for s in scores)
                 opt.total_score = round(tot / w_tot, 2) if w_tot > 0 else 0.0
+            best = max(opt.total_score for opt in dec.options)
+            winners = [opt.id for opt in dec.options if opt.total_score == best]
+            dec.recommended_option_id = winners[0] if len(winners) == 1 else None
+            if not dec.chosen_option_id:
+                dec.status = "EVALUATED"
             await self.db.commit()
         return await self.get_by_id(decision_id)

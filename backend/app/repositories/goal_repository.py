@@ -34,6 +34,7 @@ class GoalRepository:
             user_id=user_id,
             **data.model_dump()
         )
+        validate_dates(goal)
         self.db.add(goal)
         await self.db.commit()
         await self.db.refresh(goal)
@@ -46,6 +47,7 @@ class GoalRepository:
         update_data = data.model_dump(exclude_unset=True)
         for key, val in update_data.items():
             setattr(goal, key, val)
+        validate_dates(goal)
         await self.db.commit()
         await self.db.refresh(goal)
         return goal
@@ -54,6 +56,17 @@ class GoalRepository:
         goal = await self.get_by_id(goal_id, user_id)
         if not goal:
             return False
+        for task in goal.tasks:
+            task.milestone = False
         await self.db.delete(goal)
         await self.db.commit()
         return True
+
+def validate_dates(goal):
+    from fastapi import HTTPException
+    if not goal.title or not goal.title.strip() or len(goal.title) > 255:
+        raise HTTPException(422, "Enter a goal title up to 255 characters.")
+    if goal.start_date and goal.target_date and goal.start_date > goal.target_date:
+        raise HTTPException(422, "Target date cannot precede start date.")
+    if goal.priority not in ("HIGH", "URGENT", "LOW", "MEDIUM") or goal.status not in ("IN_PROGRESS", "NOT_STARTED", "ON_HOLD", "COMPLETED"):
+        raise HTTPException(422, "Invalid priority or status.")

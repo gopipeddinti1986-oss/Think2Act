@@ -58,7 +58,7 @@ class GoalService:
         await self.activity_repo.create(
             user_id=user_id,
             event_type="GOAL_CREATED",
-            title=f"Created Goal: {goal.title}",
+            title=f"Created Goal: {goal.title}"[:255],
             description=goal.description,
             entity_type="goal",
             entity_id=goal.id,

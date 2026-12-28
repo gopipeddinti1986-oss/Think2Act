@@ -59,3 +59,9 @@ docker compose up --build
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:8000
 - Interactive OpenAPI Docs: http://localhost:8000/docs
+
+## Phase 7 workflow
+
+Use Tasks to edit a deadline, goal, skills, priority or duration. Subtasks and prerequisites must finish before the parent or dependent task can complete. Deleting a prerequisite releases its links. Repeating tasks produce one new occurrence per completion using the prior deadline in the profile time zone. Monthly repeats clamp to the last day of a shorter month. Goal milestones are linked tasks.
+
+Drag planner blocks onto hourly targets or choose a precise time and date. The last 50 missed blocks can be moved without duplicating them. Decisions supports weighted criteria, tied recommendations, review dates and outcome notes. Use Ctrl/Cmd+K to search your workspace. Upgrade to migration 015 before starting the app.

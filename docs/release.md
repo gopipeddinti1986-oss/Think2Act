@@ -6,7 +6,7 @@ The root Dockerfile builds one service for the web app and API. The development 
 
 1. Build with `docker build -t think2act:review .`. Keep the previous verified image and record both commit IDs.
 2. Provision an isolated staging database and an HTTPS origin only when authorized. Use a secret manager to inject the following values at runtime. Never commit a populated environment file or put mail, database or AI credentials in frontend variables.
-3. Use the release image to run `python -m alembic upgrade head` once with the intended database settings. Confirm `python -m alembic current` shows `014_career_accounts`. Run the image with its default command. The default port is 8000. If changing PORT, configure the platform probe and override the image health check. Configure HTTPS at the proxy, request size limits of 3.1 MB, rate limits for auth, board searches and uploads, timeouts, and CPU and memory limits for document processing.
+3. Use the release image to run `python -m alembic upgrade head` once with the intended database settings. Confirm `python -m alembic current` shows `015_execution`. Run the image with its default command. The default port is 8000. If changing PORT, configure the platform probe and override the image health check. Configure HTTPS at the proxy, request size limits of 3.1 MB, rate limits for auth, board searches and uploads, timeouts, and CPU and memory limits for document processing.
 4. Test with synthetic accounts. Confirm database readiness, deep links, private listings, role plans, export, deletion, delivery to a test mailbox, single-use links and sign-out. Confirm a public board with authorized test data. Run the beta checklist and record approval before directing any traffic to the service.
 
 | Variable | Value |

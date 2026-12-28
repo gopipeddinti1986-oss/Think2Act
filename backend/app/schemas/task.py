@@ -1,9 +1,31 @@
 from pydantic import Field, BaseModel, ConfigDict, model_validator
 from uuid import UUID
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Any, Literal
+from pydantic import field_validator
+from datetime import timezone
+TaskStatus = Literal["TODO","PENDING","IN_PROGRESS","SCHEDULED","COMPLETED","DEFERRED","CANCELLED"]
+PriorityEnum = Literal["LOW","MEDIUM","HIGH","URGENT"]
 
-class TaskBase(BaseModel):
+class Relations(BaseModel):
+    parent_id: UUID | None = None
+    dependencies: list[UUID] = Field(default_factory=list, max_length=100)
+    recurrence: Literal["DAILY", "WEEKLY", "MONTHLY"] | None = None
+    milestone: bool = False
+
+    @field_validator("dependencies", mode="before")
+    @classmethod
+    def old_rows(cls, value):
+        return [] if value is None else value
+
+    @field_validator("due_at", check_fields=False)
+    @classmethod
+    def normalize(cls, value):
+        if value:
+            return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+class TaskBase(Relations):
     title: str
     description: Optional[str] = None
     goal_id: Optional[UUID] = None
@@ -25,6 +47,8 @@ class TaskBase(BaseModel):
         return data
 
 class TaskCreate(TaskBase):
+    priority: PriorityEnum = "MEDIUM"
+    status: TaskStatus = "TODO"
     title: str = Field(min_length=1, max_length=255)
     skill_ids: list[UUID] = Field(default_factory=list, max_length=30)
     estimated_minutes: int = Field(default=30, ge=1, le=1440)
@@ -32,21 +56,31 @@ class TaskCreate(TaskBase):
     estimated_duration_minutes: Optional[int] = None
     deadline: Optional[datetime] = None
 
-class TaskUpdate(BaseModel):
-    title: Optional[str] = None
+class TaskUpdate(Relations):
+    skill_ids: list[UUID] | None = Field(default=None, max_length=30)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    @model_validator(mode="after")
+    def required_updates(self):
+        for key in {"title", "status", "priority", "estimated_minutes", "actual_minutes", "source"} & self.model_fields_set:
+            if getattr(self, key) is None:
+                raise ValueError(f"{key} is required")
+        return self
+
+    title: str | None = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     goal_id: Optional[UUID] = None
-    priority: Optional[str] = None
-    status: Optional[str] = None
+    priority: Optional[PriorityEnum] = None
+    status: Optional[TaskStatus] = None
     due_at: Optional[datetime] = None
-    estimated_minutes: Optional[int] = None
-    actual_minutes: Optional[int] = None
+    estimated_minutes: int | None = Field(None, ge=1, le=1440)
+    actual_minutes: int | None = Field(None, ge=0)
     category: Optional[str] = None
     source: Optional[str] = None
 
 class TaskCompletePayload(BaseModel):
     actual_duration_minutes: Optional[int] = None
-    actual_minutes: Optional[int] = None
+    actual_minutes: int | None = Field(None, ge=0)
 
 class TaskResponse(TaskBase):
     id: UUID

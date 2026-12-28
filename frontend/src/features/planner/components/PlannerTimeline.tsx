@@ -34,7 +34,7 @@ export function PlannerTimeline({ entries, onDelete }: PlannerTimelineProps) {
       {entries.map((entry) => {
         const isCompleted = entry.status === 'COMPLETED' || entry.task?.status === 'COMPLETED';
         return (
-          <div key={entry.id} className="relative group">
+          <div key={entry.id} className="relative group" draggable={!isCompleted&&entry.status!=='CANCELLED'} onDragStart={e=>e.dataTransfer.setData('text/plain',entry.id)}>
             {/* Timeline node icon */}
             <div className={`absolute -left-[31px] top-1.5 w-4 h-4 rounded-full border-2 border-slate-950 flex items-center justify-center ${
               isCompleted ? 'bg-emerald-500' : 'bg-brand-500'

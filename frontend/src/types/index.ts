@@ -26,6 +26,7 @@ export interface UserProfile {
 }
 
 export interface Goal {
+  calculated_progress:number
   id: string;
   user_id: string;
   title: string;
@@ -40,6 +41,10 @@ export interface Goal {
 }
 
 export interface Task {
+  parent_id?:string
+  dependencies?:string[]
+  milestone?:boolean
+  recurrence?:string
   id: string;
   user_id: string;
   goal_id?: string;

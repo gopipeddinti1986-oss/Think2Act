@@ -23,7 +23,7 @@ export function ResumePage() {
   const [role, target] = useState('Backend Software Engineer');
   const [title, name] = useState('My résumé');
   const [text, edit] = useState('');
-  const [id, select] = useState('');
+  const [id, select] = useState(new URLSearchParams(location.search).get('item')||'');
   const current = versions.data?.find((v) => v.id === id);
   const parse = useMutation({
     mutationFn: async (file: File) => {

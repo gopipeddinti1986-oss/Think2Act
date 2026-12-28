@@ -82,8 +82,9 @@ export function DecisionsPage() {
   const cache = useQueryClient();
   const roles = useQuery({ queryKey: ['roles'], queryFn: learningApi.getRoles });
   const decisions = useQuery({ queryKey: ['decisions'], queryFn: decisionsApi.list });
-  const [id, pick] = useState('');
+  const [id, pick] = useState(new URLSearchParams(location.search).get('item') || '');
   const active = decisions.data?.find((d) => d.id === id) || decisions.data?.[0];
+  const [criteria, count] = useState(3);
   const [hours, set] = useState(5);
   const change = useMutation({
     mutationFn: (act: () => Promise<unknown>) => act(),
@@ -130,10 +131,9 @@ export function DecisionsPage() {
             const d = await decisionsApi.create({
               title: String(data.get('title')),
               options: data.getAll('option').map(String),
-              criteria: ['Growth', 'Schedule fit', 'Interest'].map((name) => ({
-                name,
-                weight: Number(data.get(name)),
-              })),
+              criteria: data
+                .getAll('criterion')
+                .map((name, i) => ({ name: String(name), weight: Number(data.getAll('weight')[i]) })),
             });
             pick(d.id);
           });
@@ -154,12 +154,31 @@ export function DecisionsPage() {
         </div>
         <p>Choose weights from 1 to 5. Ratings start at 5 out of 10. The total is a weighted average.</p>
         <div className="pair">
-          {['Growth', 'Schedule fit', 'Interest'].map((n) => (
-            <label key={n}>
-              {n}
-              <input type="number" name={n} min="1" max="5" defaultValue={3} required />
-            </label>
+          {Array.from({ length: criteria }, (_, i) => (
+            <div className="pair" key={i}>
+              <label>
+                Criterion {i + 1}
+                <input
+                  required
+                  name="criterion"
+                  maxLength={100}
+                  defaultValue={['Growth', 'Schedule fit', 'Interest'][i] || ''}
+                />
+              </label>
+              <label>
+                Weight {i + 1}
+                <input name="weight" type="number" min={1} max={5} defaultValue={3} required />
+              </label>
+            </div>
           ))}
+        </div>
+        <div className="flex gap-4">
+          <button type="button" disabled={criteria >= 12} onClick={() => count(criteria + 1)}>
+            Add criterion
+          </button>
+          <button type="button" disabled={criteria === 1} onClick={() => count(criteria - 1)}>
+            Remove last criterion
+          </button>
         </div>
         <button disabled={change.isPending}>Save comparison</button>
       </form>
@@ -176,6 +195,13 @@ export function DecisionsPage() {
               ))}
             </select>
           </label>
+          <p role="status">
+            {active.recommended_option_id
+              ? 'Highest weighted score: ' +
+                active.options.find((o) => o.id === active.recommended_option_id)?.name
+              : 'Equal scores. Adjust the ratings to compare your options.'}{' '}
+            Higher ratings mean a better fit.
+          </p>
           <div className="pair">
             {active.options.map((o) => (
               <article key={o.id} className="panel">
@@ -211,6 +237,48 @@ export function DecisionsPage() {
               </article>
             ))}
           </div>
+          <form
+            key={active.id}
+            className="panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fields = new FormData(e.currentTarget);
+              change.mutate(() =>
+                api.patch('/decisions/' + active.id + '/outcome', {
+                  ...Object.fromEntries(fields),
+                  review_date: fields.get('review_date') || null,
+                }),
+              );
+            }}
+          >
+            <h2>Decision follow-up</h2>
+            <label>
+              Your choice
+              <select name="chosen_option_id" required defaultValue={active.chosen_option_id || ''}>
+                <option value="">Choose an option</option>
+                {active.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Review date
+              <input type="date" name="review_date" defaultValue={active.review_date || ''} />
+            </label>
+            <label>
+              Outcome and lessons
+              <textarea name="outcome" maxLength={5000} defaultValue={active.outcome || ''} />
+            </label>
+            <button disabled={change.isPending}>Save outcome</button>
+            {active.chosen_option_id && (
+              <p role="status">
+                {active.outcome ? 'Outcome recorded' : 'Choice saved'}{' '}
+                {active.review_date && ' / Review ' + active.review_date}
+              </p>
+            )}
+          </form>
         </>
       )}
       {goal.isSuccess && <Link to="/goals">View saved goal</Link>}

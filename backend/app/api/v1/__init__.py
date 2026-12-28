@@ -46,3 +46,6 @@ api_router.include_router(resume_router, tags=["Resume"])
 api_router.include_router(interviews_router, tags=["Interviews"])
 api_router.include_router(decisions_router, tags=["Decisions"])
 api_router.include_router(settings_router, prefix="/settings", tags=["Settings"])
+
+from app.api.v1.workspace import router as workspace_router
+api_router.include_router(workspace_router, tags=['Workspace'])

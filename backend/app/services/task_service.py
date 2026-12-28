@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.task_repository import TaskRepository
 from app.repositories.skill_repository import SkillRepository
 from app.models.goal import Goal
+from app.services import task_rules
+from sqlalchemy import delete
 from app.models.skill import TaskSkill
 from sqlalchemy import select
 from app.repositories.activity_repository import ActivityRepository
@@ -59,6 +61,8 @@ class TaskService:
         if completed:
             data = data.model_copy(update={"status": "TODO"})
         task = await self.repo.create(user_id, data, commit=False)
+        if data.parent_id or data.dependencies or data.recurrence or data.milestone:
+            await task_rules.validate_links(self.db, task)
         for skill_id in set(data.skill_ids):
             if not await self.skill_repo.get_by_id(skill_id):
                 raise HTTPException(404, "Skill not found.")
@@ -86,12 +90,26 @@ class TaskService:
     async def update_task(self, task_id: UUID, user_id: UUID, data: TaskUpdate) -> TaskResponse:
         await self.validate_goal(user_id, data.goal_id)
         changes = data.model_dump(exclude_unset=True)
+        before = await self.repo.get_by_id(task_id, user_id)
+        if not before:
+            raise HTTPException(404, "Task not found.")
+        if before.status == "COMPLETED" and (changes.get("status", "COMPLETED") != "COMPLETED"
+                                             or changes.get("skill_ids") is not None):
+            raise HTTPException(409, "Completed work retains its status and skill evidence.")
         complete = changes.get("status") == "COMPLETED"
         if complete:
             changes.pop("status")
         task = await self.repo.update(task_id, user_id, TaskUpdate(**changes), commit=False)
         if not task:
             raise HTTPException(404, "Task not found.")
+        await task_rules.validate_links(self.db, task)
+        if data.skill_ids is not None:
+            await self.db.execute(delete(TaskSkill).where(TaskSkill.task_id == task_id))
+            for skill_id in set(data.skill_ids):
+                if not await self.skill_repo.get_by_id(skill_id):
+                    raise HTTPException(404, "Skill not found.")
+                self.db.add(TaskSkill(task_id=task_id, skill_id=skill_id))
+            await self.db.flush()
         if complete:
             return await self.complete_task(task_id, user_id)
         if task.status != "COMPLETED":
@@ -117,6 +135,8 @@ class TaskService:
         All operations are committed in a single atomic database transaction.
         """
         try:
+            rows, links = await task_rules.graph(self.db, user_id)
+            task_rules.require_ready(rows, links, task_id)
             changed = await self.repo.mark_completed(task_id, user_id)
             task = await self.repo.get_by_id(task_id, user_id)
             if not task:
@@ -127,6 +147,8 @@ class TaskService:
                     await self.db.commit()
                 await self.db.refresh(task)
                 return TaskResponse.model_validate(task)
+            if task.recurrence:
+                await task_rules.repeat(self.db, task)
             if actual_duration_minutes is not None:
                 if actual_duration_minutes < 0:
                     raise HTTPException(422, "Duration must be nonnegative.")
@@ -188,6 +210,16 @@ class TaskService:
             raise
 
     async def delete_task(self, task_id: UUID, user_id: UUID) -> dict:
+        rows, _ = await task_rules.graph(self.db, user_id)
+        if task_id in rows:
+            from app.models.planner import PlannerEntry
+            await self.db.execute(delete(PlannerEntry).where(PlannerEntry.task_id == task_id))
+            await self.db.execute(delete(TaskSkill).where(TaskSkill.task_id == task_id))
+            for item in rows.values():
+                if item.parent_id == task_id:
+                    item.parent_id = None
+                if str(task_id) in (item.dependencies or []):
+                    item.dependencies = [d for d in item.dependencies if d != str(task_id)]
         success = await self.repo.delete(task_id, user_id)
         if not success:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")

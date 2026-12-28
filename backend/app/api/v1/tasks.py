@@ -82,3 +82,11 @@ async def delete_task(
 ):
     service = TaskService(db)
     return await service.delete_task(task_id, current_user.id)
+
+@router.get("/{task_id}/skills")
+async def task_skills(task_id: UUID, current_user: User = Depends(get_current_user),
+                      db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import select
+    from app.models.skill import TaskSkill
+    await TaskService(db).get_task(task_id, current_user.id)
+    return list(await db.scalars(select(TaskSkill.skill_id).where(TaskSkill.task_id == task_id)))

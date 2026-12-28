@@ -47,6 +47,7 @@ class TaskRepository:
             user_id=user_id,
             **data.model_dump(exclude={"estimated_duration_minutes", "deadline", "skill_ids"})
         )
+        task.dependencies = [str(d) for d in data.dependencies]
         self.db.add(task)
         if commit:
             await self.db.commit()
@@ -59,7 +60,9 @@ class TaskRepository:
         task = await self.get_by_id(task_id, user_id)
         if not task:
             return None
-        update_data = data.model_dump(exclude_unset=True)
+        update_data = data.model_dump(exclude_unset=True, exclude={"skill_ids"})
+        if "dependencies" in update_data:
+            update_data["dependencies"] = [str(d) for d in data.dependencies]
         for key, val in update_data.items():
             setattr(task, key, val)
         if commit:

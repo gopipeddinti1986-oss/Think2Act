@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Text, DateTime, ForeignKey, Integer, Float, JSON, Uuid
+from sqlalchemy import Column, Date, String, Text, DateTime, ForeignKey, Integer, Float, JSON, Uuid
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 import uuid
@@ -13,6 +13,9 @@ class Decision(Base):
     description = Column(Text, nullable=True)
     category = Column(String(100), default="CAREER")  # CAREER, PROJECT, TIME_ALLOCATION, TECHNICAL
     status = Column(String(50), default="DRAFT")  # DRAFT, EVALUATED, DECIDED
+    chosen_option_id = Column(Uuid)
+    outcome = Column(Text)
+    review_date = Column(Date)
     recommended_option_id = Column(Uuid, nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

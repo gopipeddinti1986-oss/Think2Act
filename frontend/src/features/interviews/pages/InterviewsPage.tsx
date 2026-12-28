@@ -27,7 +27,7 @@ export function InterviewsPage() {
   const cache = useQueryClient();
   const roles = useQuery({ queryKey: ['roles'], queryFn: learningApi.getRoles });
   const history = useQuery({ queryKey: ['practice'], queryFn: () => api.get<Session[]>('/interviews') });
-  const [id, select] = useState('');
+  const [id, select] = useState(new URLSearchParams(location.search).get('item')||'');
   const active = history.data?.find((s) => s.id === id) || history.data?.[0];
   const start = useMutation({
     mutationFn: (data: FormData) => api.post<Session>('/interviews', Object.fromEntries(data)),

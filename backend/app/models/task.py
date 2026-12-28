@@ -1,6 +1,6 @@
 import enum
 import uuid
-from sqlalchemy import Column, String, Integer, DateTime, Text, ForeignKey, Uuid, Index, JSON
+from sqlalchemy import Column, String, Integer, DateTime, Text, ForeignKey, Uuid, Index, JSON, Boolean, false
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimeStampedModel
@@ -29,6 +29,9 @@ class Task(Base, TimeStampedModel):
     actual_minutes = Column(Integer, default=0, nullable=False)
     category = Column(String(100), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    parent_id = Column(Uuid, ForeignKey("tasks.id", ondelete="SET NULL"))
+    recurrence = Column(String(12))
+    milestone = Column(Boolean, nullable=False, default=False, server_default=false())
     dependencies = Column(JSON, default=list, nullable=True)
     source = Column(String(50), default="USER", nullable=False)  # USER, AI, LEARNING, SKILL_GAP, INTERVIEW, SYSTEM
 

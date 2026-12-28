@@ -12,7 +12,7 @@ export function LearningPage() {
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
 
   const [goal, setGoal] = useState('');
-  const [pathId, setPathId] = useState('');
+  const [pathId, setPathId] = useState(new URLSearchParams(location.search).get('item')||'');
   const {data:goals=[]} = useQuery({queryKey:['goals'],queryFn:()=>goalsApi.list()});
   const { data: roles = [] } = useQuery({
     queryKey: ['roles'],

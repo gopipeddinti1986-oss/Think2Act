@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { plannerApi, CreatePlannerEntryInput, AutoScheduleResponse } from '@/services/api/planner';
 import { tasksApi } from '@/services/api/tasks';
+import { MoveBlocks } from '../components/MoveBlocks';
 import { PlannerTimeline } from '../components/PlannerTimeline';
 import { ScheduleModal } from '../components/ScheduleModal';
 import { Calendar, Plus, Sparkles, AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -160,6 +161,7 @@ export function PlannerPage() {
         </div>
       )}
 
+      <MoveBlocks key={selectedDate} entries={entries} date={selectedDate} onMove={d=>{setSelectedDate(d);setAutoScheduleData(null)}}/>
       {/* Timeline View */}
       {isLoading ? (
         <div className="space-y-4 pl-6">

@@ -8,6 +8,8 @@ interface Activity {
 }
 
 export function History() {
+  const item=new URLSearchParams(location.search).get("item")
+  const selected=useQuery({queryKey:['activity','selected',item],enabled:!!item,queryFn:()=>apiClient<Activity>('/history-item/'+item)})
   const [offset,setOffset] = useState(0);
   const [kind,setKind] = useState('');
   const {data, isError} = useQuery({
@@ -18,6 +20,7 @@ export function History() {
     <div className="flex justify-between items-center">
       <h1 className="text-3xl font-bold">Activity history</h1><Link to="/progress">Analytics</Link>
     </div>
+    {selected.data&&<article className="panel" id={selected.data.id}><h2>{selected.data.title}</h2><p>{selected.data.description}</p><time>{new Date(selected.data.occurred_at).toLocaleString()}</time></article>}
     <label>Show<select value={kind} onChange={e=>{setKind(e.target.value);setOffset(0);}}>
       <option value="">All activity</option><option value="THOUGHT_APPROVED">Approved thoughts</option>
       <option value="TASK_CREATED">Tasks created</option><option value="TASK_COMPLETED">Tasks completed</option>
