@@ -41,9 +41,16 @@ jobs:
           db=postgresql+asyncpg://postgres:localcheck@postgres/checks
           docker run --rm --network verify -e ENVIRONMENT=development -e DATABASE_URL="$db" think2act:check python -m alembic upgrade head
           docker run -d --network verify --name api -p 127.0.0.1:8000:8000 -e ENVIRONMENT=development -e DATABASE_URL="$db" think2act:check
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://localhost:8000/health/ready
-          curl -fsS http://localhost:8000/jobs | grep -q 'id="root"'
-          curl -fsS -o /dev/null -H "Content-Type: application/json" -d '{"email":"test@example.com","name":"CI","password":"LocalCheck123!"}' http://localhost:8000/api/v1/auth/register
+          trap 'docker logs api' ERR
+          for i in {1..45}; do
+            if docker exec api python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=4)" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health/ready
+          curl -fsS http://127.0.0.1:8000/jobs | grep -q 'id="root"'
+          curl -fsS -o /dev/null -H "Content-Type: application/json" -d '{"email":"test@example.com","name":"CI","password":"LocalCheck123!"}' http://127.0.0.1:8000/api/v1/auth/register
           docker cp ops postgres:/tmp/ops
           docker exec -e PGUSER=postgres -e PGDATABASE=checks postgres sh -ec 'file=$(sh /tmp/ops/backup.sh /tmp); sh /tmp/ops/verify-restore.sh "$file"'
       - uses: actions/upload-artifact@v4
