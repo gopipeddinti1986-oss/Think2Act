@@ -9,13 +9,13 @@ export interface DailyMetricPoint {
 }
 
 export interface ProductivityTrendResponse {
-  current_score: number;
-  previous_score: number;
-  change_percentage: number;
+  average_score: number;
+  total_completed_tasks: number;
+  total_focus_hours: number;
   range_days: number;
   history: DailyMetricPoint[];
   estimation_accuracy_percentage: number;
-  strongest_focus_period: string;
+  peak_focus_time: string;
 }
 
 export const progressApi = {

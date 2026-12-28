@@ -56,6 +56,5 @@ class ProductivityRepository:
             metric.focus_seconds = focus_seconds
             metric.distraction_seconds = distraction_seconds
             metric.score = score
-        await self.db.commit()
-        await self.db.refresh(metric)
+        await self.db.flush()
         return metric

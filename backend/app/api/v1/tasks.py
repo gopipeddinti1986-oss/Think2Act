@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.services.task_service import TaskService
-from app.schemas.task import TaskCreate, TaskUpdate, TaskResponse
+from app.schemas.task import TaskCreate, TaskUpdate, TaskResponse, TaskCompletePayload
 
 router = APIRouter()
 
@@ -64,14 +64,14 @@ async def update_task(
 @router.post("/{task_id}/complete", response_model=TaskResponse)
 async def complete_task(
     task_id: UUID,
-    payload: Optional[dict] = None,
+    payload: Optional[TaskCompletePayload] = None,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     service = TaskService(db)
     duration = None
     if payload:
-        duration = payload.get("actual_duration_minutes") or payload.get("actual_minutes")
+        duration = payload.actual_duration_minutes if payload.actual_duration_minutes is not None else payload.actual_minutes
     return await service.complete_task(task_id, current_user.id, actual_duration_minutes=duration)
 
 @router.delete("/{task_id}")

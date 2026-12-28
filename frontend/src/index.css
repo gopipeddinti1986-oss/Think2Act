@@ -31,3 +31,18 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #4b5563;
 }
+
+@layer components {
+  .execution .panel, .execution.panel { @apply bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6; }
+  .execution label { @apply block text-sm font-medium text-slate-300; }
+  .execution input:not([type=checkbox]), .execution select, .execution textarea {
+    @apply block w-full mt-2 rounded-lg bg-slate-950 border border-slate-700 p-3 text-slate-100 text-sm focus:border-brand-400;
+    color-scheme: dark;
+  }
+  .execution button, .execution a { @apply text-brand-300 font-semibold cursor-pointer hover:text-brand-200; }
+  .execution .primary { @apply inline-block rounded-xl bg-brand-600 text-white px-4 py-3 hover:bg-brand-500; }
+  .execution .chip { @apply text-xs rounded-full px-3 py-2 border border-slate-700; }
+  .execution .chip[aria-pressed=true] { @apply bg-brand-600 border-brand-400 text-white; }
+  .execution button:disabled { @apply opacity-50 cursor-default; }
+  .execution [role=alert] { @apply text-sm text-rose-300; }
+}

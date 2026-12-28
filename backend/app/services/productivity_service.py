@@ -16,10 +16,15 @@ class ProductivityService:
         self.focus_repo = FocusRepository(db)
 
     async def get_progress_trends(self, user_id: UUID, days: int = 30) -> ProductivityTrendResponse:
-        end_date = date.today()
+        from app.services.daily import today
+        current, _, _ = await today(self.task_repo.db, user_id)
+        end_date = current.date
         start_date = end_date - timedelta(days=days - 1)
 
         snapshots = await self.productivity_repo.list_range(user_id, start_date, end_date)
+        snapshots = [s for s in snapshots if s.date != end_date]
+        if current.tasks_planned or current.focus_seconds or current.distraction_seconds:
+            snapshots.append(current)
         snapshot_dict = {s.date: s for s in snapshots}
 
         history_points: List[DailyMetricPoint] = []
@@ -51,7 +56,20 @@ class ProductivityService:
         avg_score = (sum(float(s.score) for s in snapshots) / len(snapshots)) if snapshots else 0.0
 
         # Real estimation accuracy (actual vs estimated minutes across completed tasks)
-        tasks = await self.task_repo.list_by_user(user_id, status="COMPLETED")
+        from app.services.daily import user_zone
+        from app.models.task import Task
+        from app.models.focus import FocusSession
+        from datetime import datetime, time, timezone
+        from sqlalchemy import select
+        db = self.task_repo.db
+        zone = await user_zone(db, user_id)
+        start = datetime.combine(start_date, time.min, zone).astimezone(timezone.utc)
+        end = datetime.combine(end_date + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
+        tasks = (await db.scalars(select(Task).where(
+            Task.user_id == user_id, Task.status == "COMPLETED",
+            Task.completed_at >= start, Task.completed_at < end,
+            Task.actual_minutes > 0
+        ))).all()
         accuracy = 0.0
         if tasks:
             diffs = []
@@ -63,20 +81,25 @@ class ProductivityService:
                 accuracy = round((sum(diffs) / len(diffs)) * 100, 1)
 
         # Real calculation of Peak Focus Time from user's actual focus sessions
-        focus_sessions = await self.focus_repo.list_by_user(user_id, limit=100)
+        focus_sessions = (await db.scalars(select(FocusSession).where(
+            FocusSession.user_id == user_id, FocusSession.status == "COMPLETED",
+            FocusSession.ended_at >= start, FocusSession.ended_at < end,
+            FocusSession.productive_seconds > 0
+        ))).all()
         if len(focus_sessions) < 3:
             peak_focus_time = f"Not enough data yet ({len(focus_sessions)}/3 focus sessions)"
         else:
             time_buckets: Dict[str, dict] = {
-                "Morning": {"hours": "9 AM - 12 PM", "count": 0, "seconds": 0},
+                "Morning": {"hours": "6 AM - 12 PM", "count": 0, "seconds": 0},
                 "Afternoon": {"hours": "12 PM - 5 PM", "count": 0, "seconds": 0},
                 "Evening": {"hours": "5 PM - 10 PM", "count": 0, "seconds": 0},
                 "Night": {"hours": "10 PM - 6 AM", "count": 0, "seconds": 0},
             }
             for fs in focus_sessions:
                 if fs.started_at:
-                    hr = fs.started_at.hour
-                    dur = fs.duration_seconds or 0
+                    stamp = fs.started_at if fs.started_at.tzinfo else fs.started_at.replace(tzinfo=timezone.utc)
+                    hr = stamp.astimezone(zone).hour
+                    dur = fs.productive_seconds
                     if 6 <= hr < 12:
                         bucket = "Morning"
                     elif 12 <= hr < 17:

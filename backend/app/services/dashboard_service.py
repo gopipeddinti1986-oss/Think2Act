@@ -1,10 +1,8 @@
 from uuid import UUID
-from datetime import date
+from datetime import timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.task_repository import TaskRepository
 from app.repositories.goal_repository import GoalRepository
-from app.repositories.focus_repository import FocusRepository
-from app.repositories.productivity_repository import ProductivityRepository
 from app.services.learning_service import LearningService
 from app.models.user import User
 from app.schemas.dashboard import DashboardResponse, TasksSummary, AISuggestion, TodayExecution
@@ -17,25 +15,16 @@ class DashboardService:
         self.db = db
         self.task_repo = TaskRepository(db)
         self.goal_repo = GoalRepository(db)
-        self.focus_repo = FocusRepository(db)
-        self.productivity_repo = ProductivityRepository(db)
 
     async def get_dashboard_summary(self, user: User) -> DashboardResponse:
         total, completed, pending, rate = await self.task_repo.get_summary_counts(user.id)
         next_action_model = await self.task_repo.get_next_action(user.id)
         
-        # Recent/Today's tasks (up to 5)
-        recent_tasks = await self.task_repo.list_by_user(user.id, limit=5)
+        from app.services.daily import today
+        metric, recent_tasks, slots = await today(self.db, user.id)
         goals = await self.goal_repo.list_by_user(user.id)
-
-        # Real today's focus totals
-        _, focus_s, distract_s, focus_ratio = await self.focus_repo.get_today_totals(user.id)
-        today_focus_mins = int(focus_s / 60)
-        task_focus_mins = sum(getattr(t, "actual_minutes", 0) or 0 for t in recent_tasks if str(t.status) == "COMPLETED")
-        total_focus_mins = max(today_focus_mins, task_focus_mins)
-
-        # Real today productivity score
-        productivity_score = round(0.5 * rate + 0.5 * focus_ratio, 1) if (total > 0 or focus_s > 0) else 0
+        total_focus_mins = metric.focus_seconds // 60
+        productivity_score = metric.score
 
         sprint_mins = getattr(user.profile, "preferred_sprint_minutes", 45) if hasattr(user, "profile") and user.profile and getattr(user.profile, "preferred_sprint_minutes", None) else 45
         if total == 0:
@@ -62,7 +51,7 @@ class DashboardService:
         else:
             ai_suggestion = AISuggestion(
                 title="Execution Momentum",
-                message=f"Your focus is strongest when doing dedicated {sprint_mins}-minute sprint blocks.",
+                message=f"Try a {sprint_mins}-minute focus block for your next task.",
                 action_label="Start Focus",
                 action_type="START_FOCUS"
             )
@@ -74,14 +63,24 @@ class DashboardService:
             readiness_score = int(round(gap_report.overall_readiness))
         except Exception:
             readiness_score = 0
+            gap_report = None
 
         today_exec = TodayExecution(
-            tasks_completed=completed,
+            tasks_completed=metric.tasks_completed,
             focus_minutes=total_focus_mins,
-            schedule_count=len(recent_tasks)
+            schedule_count=len(slots)
         )
 
+        seconds = metric.focus_seconds + metric.distraction_seconds
+        focused = round(100 * metric.focus_seconds / seconds) if seconds else 0
+        titles = {task.id: task.title for task in recent_tasks}
         return DashboardResponse(
+            role_name=gap_report.role_name if gap_report else None,
+            focus_percent=focused, distraction_percent=100 - focused if seconds else 0,
+            schedule=[dict(task_id=s.task_id, title=titles[s.task_id],
+                           start_at=(s.start_at if s.start_at.tzinfo else
+                                     s.start_at.replace(tzinfo=timezone.utc)).isoformat())
+                      for s in slots if s.task_id in titles],
             user=AuthUserResponse.model_validate(user),
             tasks_summary=TasksSummary(
                 total=total,
@@ -90,7 +89,7 @@ class DashboardService:
                 completion_rate=rate
             ),
             today_execution=today_exec,
-            productivity_score=int(productivity_score),
+            productivity_score=productivity_score,
             focus_minutes_today=total_focus_mins,
             readiness_score=readiness_score,
             next_action=TaskResponse.model_validate(next_action_model) if next_action_model else None,

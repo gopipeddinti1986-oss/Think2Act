@@ -32,7 +32,7 @@ export function TasksPage() {
     mutationFn: (data: CreateTaskInput) => tasksApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
       setModalOpen(false);
     },
   });
@@ -41,9 +41,9 @@ export function TasksPage() {
     mutationFn: (id: string) => tasksApi.complete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['skills'] });
-      queryClient.invalidateQueries({ queryKey: ['progress'] });
+      queryClient.invalidateQueries({ queryKey: ['productivity'] });
       queryClient.invalidateQueries({ queryKey: ['evidence'] });
     },
   });
@@ -52,7 +52,7 @@ export function TasksPage() {
     mutationFn: (id: string) => tasksApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 

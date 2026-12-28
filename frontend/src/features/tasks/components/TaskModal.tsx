@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { skillsApi } from '@/services/api/skills';
 import { Priority, Goal } from '@/types';
 import { CreateTaskInput } from '@/services/api/tasks';
 import { X, CheckSquare } from 'lucide-react';
@@ -16,10 +18,13 @@ export function TaskModal({ isOpen, goals, onClose, onSubmit }: TaskModalProps) 
   const [goalId, setGoalId] = useState<string>('');
   const [priority, setPriority] = useState<Priority>('HIGH');
   const [estimatedMinutes, setEstimatedMinutes] = useState(60);
-  const [category, setCategory] = useState('Backend');
+  const [category, setCategory] = useState('');
+  const [skill, setSkill] = useState('');
+  const {data: catalog = []} = useQuery({queryKey:['catalog'], queryFn: () => skillsApi.getCatalog(), enabled:isOpen});
   const [dueDate, setDueDate] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,14 +38,19 @@ export function TaskModal({ isOpen, goals, onClose, onSubmit }: TaskModalProps) 
         goal_id: goalId || undefined,
         priority,
         estimated_minutes: estimatedMinutes,
+        skill_ids: skill ? [skill] : [],
         category: category || undefined,
         due_at: dueDate ? new Date(dueDate).toISOString() : undefined,
         status: 'TODO',
       });
+      setSkill('');
       setTitle('');
       setDescription('');
       setDueDate('');
+      setFailed(false);
       onClose();
+    } catch {
+      setFailed(true);
     } finally {
       setSubmitting(false);
     }
@@ -62,7 +72,14 @@ export function TaskModal({ isOpen, goals, onClose, onSubmit }: TaskModalProps) 
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75dvh] overflow-y-auto">
+          {failed && <p role="alert">Check the task title, time and linked goal, then retry.</p>}
+          <label className="block text-xs text-slate-300">Skill to practice
+            <select value={skill} onChange={e => setSkill(e.target.value)} className="block mt-2 w-full rounded-xl bg-slate-950 p-3">
+              <option value="">No linked skill</option>
+              {catalog.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
               Task name *
@@ -132,7 +149,7 @@ export function TaskModal({ isOpen, goals, onClose, onSubmit }: TaskModalProps) 
                 Due Date
               </label>
               <input
-                type="date"
+                type="datetime-local"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-brand-500"
@@ -160,7 +177,7 @@ export function TaskModal({ isOpen, goals, onClose, onSubmit }: TaskModalProps) 
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-              Skill / Category
+              Category
             </label>
             <input
               type="text"

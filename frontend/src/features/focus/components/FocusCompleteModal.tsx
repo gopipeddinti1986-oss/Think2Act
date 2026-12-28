@@ -21,6 +21,7 @@ export function FocusCompleteModal({
   const [markCompleted, setMarkCompleted] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  const [error, setError] = useState(false);
   if (!isOpen) return null;
 
   const productiveMins = Math.round(productiveSeconds / 60);
@@ -33,6 +34,8 @@ export function FocusCompleteModal({
     try {
       await onConfirm(markCompleted);
       onClose();
+    } catch {
+      setError(true);
     } finally {
       setSubmitting(false);
     }
@@ -97,6 +100,7 @@ export function FocusCompleteModal({
           </div>
         )}
 
+        {error && <p role="alert">Could not save. Check your connection and retry.</p>}
         <button
           onClick={handleFinish}
           disabled={submitting}

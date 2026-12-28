@@ -41,13 +41,27 @@ class PlannerRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def create(self, user_id: UUID, data: PlannerEntryCreate) -> PlannerEntry:
+    async def overlaps(self, user_id: UUID, start: datetime, end: datetime):
+        return (await self.db.scalars(select(PlannerEntry).where(
+            PlannerEntry.user_id == user_id, PlannerEntry.status != "CANCELLED",
+            PlannerEntry.start_at < end, PlannerEntry.end_at > start
+        ))).all()
+
+    async def create(self, user_id: UUID, data: PlannerEntryCreate, *, commit=True) -> PlannerEntry:
         entry = PlannerEntry(
             user_id=user_id,
             **data.model_dump()
         )
         self.db.add(entry)
-        await self.db.commit()
+        await self.db.flush()
+        from app.repositories.activity_repository import ActivityRepository
+        await ActivityRepository(self.db).create(
+            user_id, "SCHEDULE_CREATED", "Scheduled a work block",
+            description=f"{entry.start_at.isoformat()} to {entry.end_at.isoformat()}",
+            entity_id=entry.task_id, entity_type="task"
+        )
+        if commit:
+            await self.db.commit()
         await self.db.refresh(entry, ["task"])
         return entry
 

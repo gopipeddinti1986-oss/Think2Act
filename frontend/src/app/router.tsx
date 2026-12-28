@@ -19,6 +19,10 @@ import { InterviewsPage } from '@/features/interviews/pages/InterviewsPage';
 import { DecisionsPage } from '@/features/decisions/pages/DecisionsPage';
 import { SettingsPage } from '@/features/settings/pages/SettingsPage';
 
+import { Capture } from '@/features/execution/Capture';
+import { Onboarding } from '@/features/execution/Onboarding';
+import { History } from '@/features/execution/History';
+
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
 
@@ -65,6 +69,9 @@ export const router = createBrowserRouter([
         index: true,
         element: <Navigate to="/dashboard" replace />,
       },
+      { path: 'capture', element: <Capture /> },
+      { path: 'onboarding', element: <Onboarding /> },
+      { path: 'history', element: <History /> },
       { path: 'dashboard',   element: <DashboardPage /> },
       { path: 'goals',       element: <GoalsPage /> },
       { path: 'tasks',       element: <TasksPage /> },

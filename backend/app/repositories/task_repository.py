@@ -2,7 +2,7 @@ from typing import Optional, List
 from uuid import UUID
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, case
+from sqlalchemy import update, select, func, and_, case
 from app.models.task import Task
 from app.schemas.task import TaskCreate, TaskUpdate
 
@@ -45,7 +45,7 @@ class TaskRepository:
     async def create(self, user_id: UUID, data: TaskCreate, commit: bool = True) -> Task:
         task = Task(
             user_id=user_id,
-            **data.model_dump()
+            **data.model_dump(exclude={"estimated_duration_minutes", "deadline", "skill_ids"})
         )
         self.db.add(task)
         if commit:
@@ -69,18 +69,14 @@ class TaskRepository:
             await self.db.flush()
         return task
 
-    async def complete(self, task_id: UUID, user_id: UUID, commit: bool = True) -> Optional[Task]:
-        task = await self.get_by_id(task_id, user_id)
-        if not task:
-            return None
-        task.status = "COMPLETED"
-        task.completed_at = datetime.now(timezone.utc)
-        if commit:
-            await self.db.commit()
-            await self.db.refresh(task)
-        else:
-            await self.db.flush()
-        return task
+    async def mark_completed(self, task_id: UUID, user_id: UUID) -> bool:
+        # Only the transaction that changes the status may award evidence.
+        result = await self.db.execute(
+            update(Task).where(Task.id == task_id, Task.user_id == user_id,
+                               Task.status != "COMPLETED")
+            .values(status="COMPLETED", completed_at=datetime.now(timezone.utc))
+        )
+        return result.rowcount == 1
 
     async def delete(self, task_id: UUID, user_id: UUID) -> bool:
         task = await self.get_by_id(task_id, user_id)

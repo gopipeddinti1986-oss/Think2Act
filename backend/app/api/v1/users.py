@@ -31,9 +31,10 @@ async def update_user_profile(
 @router.get("/activity", response_model=List[ActivityEventResponse])
 async def get_user_activity(
     limit: int = 20,
+    offset: int = 0,
     event_type: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     service = ActivityService(db)
-    return await service.get_recent_activities(current_user.id, limit=limit, event_type=event_type)
+    return await service.get_recent_activities(current_user.id, limit=min(100, max(1, limit)), offset=max(0, offset), event_type=event_type)

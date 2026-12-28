@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
+from pydantic import field_validator
 from typing import Optional
 from app.schemas.task import TaskResponse
 
@@ -24,6 +25,12 @@ class FocusSessionResponse(BaseModel):
     user_id: UUID
     task_id: Optional[UUID] = None
     started_at: datetime
+
+    @field_validator("started_at")
+    @classmethod
+    def utc_start(cls, value):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
     ended_at: Optional[datetime] = None
     duration_seconds: int
     productive_seconds: int

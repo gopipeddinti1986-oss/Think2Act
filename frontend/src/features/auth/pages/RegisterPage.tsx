@@ -22,7 +22,7 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       await register(name, email, password);
-      navigate('/dashboard');
+      navigate('/onboarding', { replace: true });
     } catch (err: any) {
       setError(err.message || 'Registration failed. Please try a different email.');
     } finally {

@@ -89,13 +89,6 @@ export function TaskDetailModal({ task, isOpen, onClose, onComplete }: TaskDetai
             </p>
           </div>
 
-          {/* Schedule placeholder */}
-          <div className="space-y-1.5">
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Schedule</h4>
-            <p className="text-xs text-slate-500 p-3 bg-slate-950/30 rounded-xl border border-slate-850">
-              {isCompleted ? 'Completed' : 'Ready to be scheduled in Daily Planner'}
-            </p>
-          </div>
         </div>
 
         {/* Footer Actions */}
@@ -104,7 +97,7 @@ export function TaskDetailModal({ task, isOpen, onClose, onComplete }: TaskDetai
             <button
               onClick={() => {
                 onClose();
-                navigate('/focus');
+                navigate(`/focus?taskId=${task.id}`);
               }}
               className="px-4 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold rounded-xl flex items-center space-x-1.5 transition-colors cursor-pointer"
             >
@@ -114,11 +107,11 @@ export function TaskDetailModal({ task, isOpen, onClose, onComplete }: TaskDetai
             <button
               onClick={() => {
                 onClose();
-                navigate('/planner');
+                navigate(`/planner?taskId=${task.id}`);
               }}
               className="px-4 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
             >
-              Reschedule
+              Schedule
             </button>
           </div>
 

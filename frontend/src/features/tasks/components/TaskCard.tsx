@@ -117,7 +117,7 @@ export function TaskCard({ task, goals = [], onSelect, onComplete, onDelete }: T
           <button
             onClick={(e) => {
               e.stopPropagation();
-              navigate('/focus');
+              navigate(`/focus?taskId=${task.id}`);
             }}
             className="px-4 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-brand-500/20 transition-all cursor-pointer"
           >

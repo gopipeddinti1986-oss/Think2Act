@@ -43,10 +43,10 @@ export function DashboardPage() {
   const completeMutation = useMutation({
     mutationFn: (taskId: string) => tasksApi.complete(taskId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['skills'] });
-      queryClient.invalidateQueries({ queryKey: ['progress'] });
+      queryClient.invalidateQueries({ queryKey: ['productivity'] });
       queryClient.invalidateQueries({ queryKey: ['evidence'] });
     },
   });
@@ -54,7 +54,7 @@ export function DashboardPage() {
   const createTaskMutation = useMutation({
     mutationFn: (data: any) => tasksApi.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       setCreateTaskOpen(false);
     },
@@ -96,7 +96,7 @@ export function DashboardPage() {
   }
 
   const tasks = dashboard.today_tasks || [];
-  const pendingCount = dashboard.tasks_summary?.pending || 0;
+  const pendingCount = tasks.filter(t => t.status !== 'COMPLETED').length;
   const nextAction = dashboard.next_action;
 
   const priorityDot = (p: string) => {
@@ -117,10 +117,10 @@ export function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-slate-100 tracking-tight">
-            Good morning, {dashboard.user?.name || user?.name || 'there'}.
+            Welcome, {dashboard.user?.name || user?.name || 'there'}.
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            You have <span className="font-bold text-slate-200">{pendingCount}</span> important {pendingCount === 1 ? 'thing' : 'things'} today.
+            You have <span className="font-bold text-slate-200">{pendingCount}</span> pending {pendingCount === 1 ? 'task' : 'tasks'} today.
           </p>
         </div>
 
@@ -153,14 +153,14 @@ export function DashboardPage() {
 
         <div className="flex items-center space-x-3 pt-1">
           <button
-            onClick={() => navigate('/focus')}
+            onClick={() => navigate(nextAction ? `/focus?taskId=${nextAction.id}` : '/focus')}
             className="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl flex items-center space-x-2 shadow-md shadow-brand-500/25 transition-all cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Start Focus</span>
           </button>
           <button
-            onClick={() => navigate('/planner')}
+            onClick={() => navigate(nextAction ? `/planner?taskId=${nextAction.id}` : '/planner')}
             className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl flex items-center space-x-2 transition-colors cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -260,21 +260,13 @@ export function DashboardPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center space-x-3 text-xs p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80">
-                <span className="font-mono text-brand-400 font-bold">09:00</span>
-                <span className="text-slate-500">──</span>
-                <span className="text-slate-300 font-medium">Core Execution Sprint</span>
-              </div>
-              <div className="flex items-center space-x-3 text-xs p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80">
-                <span className="font-mono text-brand-400 font-bold">14:00</span>
-                <span className="text-slate-500">──</span>
-                <span className="text-slate-300 font-medium">Project Architecture Build</span>
-              </div>
-              <div className="flex items-center space-x-3 text-xs p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80">
-                <span className="font-mono text-brand-400 font-bold">19:00</span>
-                <span className="text-slate-500">──</span>
-                <span className="text-slate-300 font-medium">Skill Gap Practice</span>
-              </div>
+              {dashboard.schedule.length === 0 && <p className="text-sm text-slate-400">No blocks scheduled today.</p>}
+              {dashboard.schedule.map((slot, i) => (
+                <div key={i} className="flex items-center gap-3 text-xs p-2.5 bg-slate-950/40 rounded-xl">
+                  <time className="text-brand-400">{new Date(slot.start_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</time>
+                  <span>{slot.title}</span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -296,9 +288,6 @@ export function DashboardPage() {
             <div className="text-3xl font-black text-slate-100 pt-2">
               {Math.floor((dashboard.focus_minutes_today || 0) / 60)}h {(dashboard.focus_minutes_today || 0) % 60}m
             </div>
-            <p className="text-xs text-emerald-400 font-semibold pt-1">
-              ↑ 18% vs yesterday
-            </p>
           </div>
 
           <button
@@ -316,7 +305,7 @@ export function DashboardPage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-brand-400 uppercase tracking-wider">Progress</span>
               <span className="text-xs font-bold text-slate-200">
-                Productivity: {dashboard.productivity_score || 78} / 100
+                Productivity: {dashboard.productivity_score} / 100
               </span>
             </div>
 
@@ -325,30 +314,30 @@ export function DashboardPage() {
               <div>
                 <div className="flex justify-between text-[11px] text-slate-400 mb-1">
                   <span>Tasks</span>
-                  <span>{dashboard.tasks_summary?.completion_rate || 80}%</span>
+                  <span>{tasks.length ? Math.round(100 * (tasks.length - pendingCount) / tasks.length) : 0}%</span>
                 </div>
                 <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                  <div style={{ width: `${dashboard.tasks_summary?.completion_rate || 80}%` }} className="h-full bg-brand-500 rounded-full" />
+                  <div style={{ width: `${tasks.length ? Math.round(100 * (tasks.length - pendingCount) / tasks.length) : 0}%` }} className="h-full bg-brand-500 rounded-full" />
                 </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-[11px] text-slate-400 mb-1">
                   <span>Focus</span>
-                  <span>70%</span>
+                  <span>{dashboard.focus_percent}%</span>
                 </div>
                 <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                  <div style={{ width: '70%' }} className="h-full bg-emerald-500 rounded-full" />
+                  <div style={{ width: `${dashboard.focus_percent}%` }} className="h-full bg-emerald-500 rounded-full" />
                 </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-[11px] text-slate-400 mb-1">
                   <span>Distraction</span>
-                  <span>20%</span>
+                  <span>{dashboard.distraction_percent}%</span>
                 </div>
                 <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                  <div style={{ width: '20%' }} className="h-full bg-rose-500/80 rounded-full" />
+                  <div style={{ width: `${dashboard.distraction_percent}%` }} className="h-full bg-rose-500/80 rounded-full" />
                 </div>
               </div>
             </div>
@@ -370,11 +359,8 @@ export function DashboardPage() {
               <span>Career Snapshot</span>
             </div>
             <div className="pt-1">
-              <div className="text-xs text-slate-400 font-semibold">Target: <span className="text-slate-200">Backend Software Engineer</span></div>
-              <div className="text-lg font-black text-brand-400 mt-1">Readiness: {dashboard.readiness_score || 72}%</div>
-              <p className="text-xs text-amber-400 font-semibold mt-1">
-                Top Skill Gap: Docker (38 → 65)
-              </p>
+              <div className="text-xs text-slate-400 font-semibold">Readiness benchmark: <span className="text-slate-200">{dashboard.role_name || 'Choose a role'}</span></div>
+              <div className="text-lg font-black text-brand-400 mt-1">Readiness: {dashboard.readiness_score}%</div>
             </div>
           </div>
 
@@ -395,7 +381,7 @@ export function DashboardPage() {
             <span>Think2Act AI</span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed italic">
-            "{dashboard.ai_suggestion?.message || 'Your execution velocity peaks in 45-minute morning sessions. Keep high-leverage tasks scheduled early.'}"
+            "{dashboard.ai_suggestion?.message || 'Review your next task with the coach.'}"
           </p>
         </div>
 

@@ -121,4 +121,4 @@ class MockAIProvider(BaseAIProvider):
                 f"How would you like to direct your energy today? I can help you plan time blocks, close specific skill gaps, or schedule focused execution sprints."
             )
 
-        return AIProviderResponse(content=content, tool_calls=tool_calls)
+        return AIProviderResponse(content="Demo coach (rule-based) · " + content, tool_calls=tool_calls)

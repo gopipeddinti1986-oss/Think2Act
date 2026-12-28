@@ -65,6 +65,15 @@ class FocusRepository:
         productive_seconds: int,
         distracted_seconds: int
     ) -> Optional[FocusSession]:
+        from sqlalchemy import update
+        claim = await self.db.execute(
+            update(FocusSession).where(
+                FocusSession.id == session_id, FocusSession.user_id == user_id,
+                FocusSession.status.in_(["RUNNING", "PAUSED"])
+            ).values(status="COMPLETED")
+        )
+        if not claim.rowcount:
+            return None
         session = await self.get_by_id(session_id, user_id)
         if not session:
             return None
@@ -72,24 +81,24 @@ class FocusRepository:
         session.distracted_seconds = distracted_seconds
         session.duration_seconds = productive_seconds + distracted_seconds
         session.ended_at = datetime.now(timezone.utc)
-        session.status = "COMPLETED"
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(session, ["task"])
         return session
 
     async def get_today_totals(self, user_id: UUID):
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        from app.services.daily import day_bounds
+        _, today_start, tomorrow = await day_bounds(self.db, user_id)
         stmt = select(
             func.count(FocusSession.id),
             func.coalesce(func.sum(FocusSession.productive_seconds), 0),
             func.coalesce(func.sum(FocusSession.distracted_seconds), 0)
         ).where(
             FocusSession.user_id == user_id,
-            FocusSession.started_at >= today_start,
+            FocusSession.ended_at >= today_start, FocusSession.ended_at < tomorrow,
             FocusSession.status == "COMPLETED"
         )
         res = await self.db.execute(stmt)
         count, productive_s, distracted_s = res.first()
         total_s = productive_s + distracted_s
-        ratio = (productive_s / total_s * 100) if total_s > 0 else 100.0
+        ratio = (productive_s / total_s * 100) if total_s > 0 else 0.0
         return count, int(productive_s), int(distracted_s), round(ratio, 1)

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import Field, BaseModel, ConfigDict, model_validator
 from uuid import UUID
 from datetime import datetime
 from typing import Optional, Any
@@ -25,6 +25,10 @@ class TaskBase(BaseModel):
         return data
 
 class TaskCreate(TaskBase):
+    title: str = Field(min_length=1, max_length=255)
+    skill_ids: list[UUID] = Field(default_factory=list, max_length=30)
+    estimated_minutes: int = Field(default=30, ge=1, le=1440)
+    actual_minutes: int = Field(default=0, ge=0)
     estimated_duration_minutes: Optional[int] = None
     deadline: Optional[datetime] = None
 

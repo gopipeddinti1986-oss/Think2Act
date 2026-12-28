@@ -71,6 +71,10 @@ export interface AISuggestion {
 }
 
 export interface DashboardData {
+  schedule: {task_id: string; title: string; start_at: string}[];
+  role_name?: string;
+  focus_percent: number;
+  distraction_percent: number;
   user: User;
   tasks_summary: {
     total: number;

@@ -22,11 +22,21 @@ class TodayExecution(BaseModel):
     focus_minutes: int = 0
     schedule_count: int = 0
 
+class ScheduleItem(BaseModel):
+    task_id: UUID
+    title: str
+    start_at: str
+
+
 class DashboardResponse(BaseModel):
     user: AuthUserResponse
     tasks_summary: TasksSummary
     today_execution: Optional[TodayExecution] = None
-    productivity_score: int
+    schedule: List[ScheduleItem]
+    role_name: Optional[str]
+    focus_percent: int
+    distraction_percent: int
+    productivity_score: float
     focus_minutes_today: int
     readiness_score: int
     next_action: Optional[TaskResponse] = None

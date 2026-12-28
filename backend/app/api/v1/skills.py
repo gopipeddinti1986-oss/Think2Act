@@ -65,5 +65,7 @@ async def assign_skills_to_task(
     db: AsyncSession = Depends(get_db)
 ):
     service = SkillService(db)
+    from app.services.task_service import TaskService
+    await TaskService(db).get_task(task_id, current_user.id)
     await service.skill_repo.assign_task_skills(task_id, data.skill_ids)
     return {"message": "Skills successfully linked to task."}

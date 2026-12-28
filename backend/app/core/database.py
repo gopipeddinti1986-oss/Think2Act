@@ -28,10 +28,9 @@ if database_url.startswith("postgresql+asyncpg://"):
 
     database_url = url
 
-    # Neon requires SSL
-    connect_args = {
-        "ssl": "require"
-    }
+    # The local Compose service uses a private network without TLS.
+    if url.host != "postgres" or settings.ENVIRONMENT != "development":
+        connect_args = {"ssl": "require"}
 
 
 # Create database engine

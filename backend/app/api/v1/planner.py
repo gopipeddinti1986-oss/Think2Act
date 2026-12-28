@@ -9,7 +9,7 @@ from app.models.user import User
 from app.services.planner_service import PlannerService
 from app.schemas.planner import (
     PlannerEntryCreate, PlannerEntryUpdate, PlannerEntryResponse,
-    AutoScheduleResponse
+    AutoScheduleResponse, BatchConfirmScheduleRequest
 )
 
 router = APIRouter()
@@ -74,10 +74,10 @@ async def get_schedule_suggestions(
 
 @router.post("/confirm")
 async def confirm_schedule(
-    payload: dict,
+    payload: BatchConfirmScheduleRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     service = PlannerService(db)
-    slots = payload.get("confirmed_slots", [])
+    slots = payload.confirmed_slots
     return await service.confirm_schedule_suggestions(current_user.id, slots)

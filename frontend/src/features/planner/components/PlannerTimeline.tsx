@@ -32,7 +32,7 @@ export function PlannerTimeline({ entries, onDelete }: PlannerTimelineProps) {
   return (
     <div className="relative border-l-2 border-slate-800 ml-4 pl-6 space-y-6">
       {entries.map((entry) => {
-        const isCompleted = entry.status === 'COMPLETED';
+        const isCompleted = entry.status === 'COMPLETED' || entry.task?.status === 'COMPLETED';
         return (
           <div key={entry.id} className="relative group">
             {/* Timeline node icon */}
@@ -67,7 +67,7 @@ export function PlannerTimeline({ entries, onDelete }: PlannerTimelineProps) {
 
               <div className="flex items-center space-x-3 shrink-0">
                 <button
-                  onClick={() => navigate('/focus')}
+                  disabled={isCompleted} onClick={() => navigate(`/focus?taskId=${entry.task_id}`)}
                   className="px-3.5 py-1.5 rounded-xl bg-brand-600/20 hover:bg-brand-600/40 border border-brand-500/30 text-brand-300 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />

@@ -7,17 +7,19 @@ interface ScheduleModalProps {
   isOpen: boolean;
   tasks: Task[];
   initialTaskId?: string;
+  initialDate: string;
   onClose: () => void;
   onSubmit: (data: CreatePlannerEntryInput) => Promise<void>;
 }
 
-export function ScheduleModal({ isOpen, tasks, initialTaskId, onClose, onSubmit }: ScheduleModalProps) {
+export function ScheduleModal({ isOpen, tasks, initialDate, initialTaskId, onClose, onSubmit }: ScheduleModalProps) {
   const [taskId, setTaskId] = useState(initialTaskId || (tasks[0]?.id || ''));
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(initialDate);
   const [startTime, setStartTime] = useState('09:00');
   const [durationMins, setDurationMins] = useState(60);
   const [submitting, setSubmitting] = useState(false);
 
+  const [error, setError] = useState(false);
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,6 +39,8 @@ export function ScheduleModal({ isOpen, tasks, initialTaskId, onClose, onSubmit 
         source: 'MANUAL',
       });
       onClose();
+    } catch {
+      setError(true);
     } finally {
       setSubmitting(false);
     }
@@ -59,6 +63,7 @@ export function ScheduleModal({ isOpen, tasks, initialTaskId, onClose, onSubmit 
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && <p role="alert">Check that the task is active and the time does not overlap another block.</p>}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Select Task *

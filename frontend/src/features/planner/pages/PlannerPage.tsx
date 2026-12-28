@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { plannerApi, CreatePlannerEntryInput, AutoScheduleResponse } from '@/services/api/planner';
@@ -7,31 +8,34 @@ import { ScheduleModal } from '../components/ScheduleModal';
 import { Calendar, Plus, Sparkles, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 export function PlannerPage() {
+  const [params, setParams] = useSearchParams();
+  const taskId = params.get('taskId') || undefined;
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toLocaleDateString('sv-SE'));
   const [autoScheduleData, setAutoScheduleData] = useState<AutoScheduleResponse | null>(null);
 
   const queryClient = useQueryClient();
 
   const { data: entries = [], isLoading } = useQuery({
-    queryKey: ['planner', selectedDate],
+    queryKey: ['planner', selectedDate], enabled: !!selectedDate,
     queryFn: () => {
-      const start = new Date(`${selectedDate}T00:00:00Z`).toISOString();
-      const end = new Date(`${selectedDate}T23:59:59Z`).toISOString();
+      const start = new Date(`${selectedDate}T00:00:00`).toISOString();
+      const end = new Date(`${selectedDate}T23:59:59.999`).toISOString();
       return plannerApi.list(start, end);
     },
   });
 
   const { data: tasks = [] } = useQuery({
-    queryKey: ['tasks'],
-    queryFn: () => tasksApi.list({ status: 'TODO' }),
+    queryKey: ['tasks', 'active'],
+    queryFn: () => tasksApi.list(),
+    select: rows => rows.filter(t => ['TODO','IN_PROGRESS'].includes(t.status)),
   });
 
   const createMutation = useMutation({
     mutationFn: (data: CreatePlannerEntryInput) => plannerApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planner'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 
@@ -39,32 +43,21 @@ export function PlannerPage() {
     mutationFn: (id: string) => plannerApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planner'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 
-  const handleAutoPlan = async () => {
-    try {
-      const res = await plannerApi.autoSchedule(selectedDate);
-      setAutoScheduleData(res);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const applySuggestions = async () => {
-    if (!autoScheduleData) return;
-    for (const sugg of autoScheduleData.suggestions) {
-      await createMutation.mutateAsync({
-        task_id: sugg.task_id,
-        start_at: sugg.start_at,
-        end_at: sugg.end_at,
-        source: 'AUTO_SUGGESTED',
-        status: 'SCHEDULED'
-      });
-    }
-    setAutoScheduleData(null);
-  };
+  const suggest = useMutation({
+    mutationFn: (date:string) => plannerApi.autoSchedule(date),
+    onSuccess: data => setAutoScheduleData(data),
+  });
+  const confirm = useMutation({
+    mutationFn: () => plannerApi.confirm(autoScheduleData!.suggestions),
+    onSuccess: () => {
+      setAutoScheduleData(null);
+      for (const key of ['planner','dashboard','activity','reminders']) queryClient.invalidateQueries({queryKey:[key]});
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -82,7 +75,7 @@ export function PlannerPage() {
 
         <div className="flex items-center space-x-3">
           <button
-            onClick={handleAutoPlan}
+            disabled={suggest.isPending || !selectedDate} onClick={()=>suggest.mutate(selectedDate)}
             className="px-4 py-2.5 bg-slate-900 hover:bg-slate-850 border border-brand-500/30 text-brand-300 text-xs font-semibold rounded-xl flex items-center space-x-2 transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-brand-400" />
@@ -105,7 +98,7 @@ export function PlannerPage() {
           <input
             type="date"
             value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
+            disabled={suggest.isPending || confirm.isPending} onChange={(e) => {setAutoScheduleData(null); setSelectedDate(e.target.value);}}
             className="px-3 py-1.5 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-brand-500 font-medium"
           />
         </div>
@@ -115,7 +108,9 @@ export function PlannerPage() {
         </div>
       </div>
 
-      {/* Auto-Plan Recommendation Banner */}
+      {suggest.isError && <p role="alert">Could not plan this day. Check your availability in Settings.</p>}
+      {confirm.isError && <p role="alert">The schedule changed. Regenerate the plan and try again.</p>}
+      {autoScheduleData?.suggestions.length === 0 && <p>No open tasks fit the remaining work window. Choose another day or adjust your hours.</p>}
       {autoScheduleData && (
         <div className="bg-slate-900/90 border border-brand-500/40 rounded-2xl p-6 space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between">
@@ -126,7 +121,7 @@ export function PlannerPage() {
             {autoScheduleData.is_overloaded && (
               <div className="flex items-center space-x-1.5 text-amber-400 text-xs font-semibold px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full">
                 <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Overload Warning: {autoScheduleData.total_planned_hours}h planned vs {autoScheduleData.available_hours}h capacity</span>
+                <span>Some tasks did not fit · {autoScheduleData.available_hours}h available</span>
               </div>
             )}
           </div>
@@ -150,7 +145,7 @@ export function PlannerPage() {
 
           <div className="flex items-center space-x-3 pt-2">
             <button
-              onClick={applySuggestions}
+              disabled={confirm.isPending || !autoScheduleData.suggestions.length} onClick={()=>confirm.mutate()}
               className="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-brand-500/25 transition-all"
             >
               Accept All & Schedule
@@ -176,13 +171,18 @@ export function PlannerPage() {
         <PlannerTimeline entries={entries} onDelete={(id) => deleteMutation.mutate(id)} />
       )}
 
+      {createMutation.isError && <p role="alert">Could not schedule this block.</p>}
       {/* Schedule Modal */}
       <ScheduleModal
-        isOpen={modalOpen}
+        key={String(modalOpen) + selectedDate + taskId}
+        initialTaskId={taskId}
+        initialDate={selectedDate}
+        isOpen={modalOpen || !!taskId}
         tasks={tasks}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { setModalOpen(false); setParams({}, {replace:true}); }}
         onSubmit={async (data) => {
           await createMutation.mutateAsync(data);
+          setSelectedDate(new Date(data.start_at).toLocaleDateString("sv-SE"));
         }}
       />
     </div>

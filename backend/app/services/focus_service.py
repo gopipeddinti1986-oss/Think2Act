@@ -1,11 +1,9 @@
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime, timezone, date
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.focus_repository import FocusRepository
 from app.repositories.task_repository import TaskRepository
-from app.repositories.productivity_repository import ProductivityRepository
 from app.schemas.focus import (
     FocusSessionStart, FocusSessionFinish, FocusSessionResponse, FocusSummaryToday
 )
@@ -14,7 +12,7 @@ class FocusService:
     def __init__(self, db: AsyncSession):
         self.focus_repo = FocusRepository(db)
         self.task_repo = TaskRepository(db)
-        self.productivity_repo = ProductivityRepository(db)
+        self.db = db
 
     async def start_session(self, user_id: UUID, data: FocusSessionStart) -> FocusSessionResponse:
         active = await self.focus_repo.get_active_session(user_id)
@@ -25,9 +23,11 @@ class FocusService:
             task = await self.task_repo.get_by_id(data.task_id, user_id)
             if not task:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
+            if task.status in ("COMPLETED", "CANCELLED"):
+                raise HTTPException(409, "Choose an active task.")
             if task.status == "TODO":
                 task.status = "IN_PROGRESS"
-                await self.task_repo.db.commit()
+                await self.db.flush()
 
         session = await self.focus_repo.create(user_id, data.task_id)
         return FocusSessionResponse.model_validate(session)
@@ -44,6 +44,8 @@ class FocusService:
         user_id: UUID,
         data: FocusSessionFinish
     ) -> FocusSessionResponse:
+        if min(data.productive_seconds, data.distracted_seconds) < 0:
+            raise HTTPException(422, "Durations must be nonnegative.")
         session = await self.focus_repo.finish(
             session_id=session_id,
             user_id=user_id,
@@ -60,27 +62,19 @@ class FocusService:
             if task:
                 task.actual_minutes += int(data.productive_seconds / 60)
                 if should_complete:
-                    task.status = "COMPLETED"
-                    task.completed_at = datetime.now(timezone.utc)
-                await self.task_repo.db.commit()
+                    from app.services.task_service import TaskService
+                    await TaskService(self.db).complete_task(task.id, user_id, commit=False)
 
-        # Update Daily Productivity Snapshot
-        today = date.today()
-        total, completed, pending, rate = await self.task_repo.get_summary_counts(user_id)
-        _, today_focus_s, today_distract_s, focus_ratio = await self.focus_repo.get_today_totals(user_id)
-        
-        productivity_score = round(0.5 * rate + 0.5 * focus_ratio, 1)
-
-        await self.productivity_repo.upsert_daily_snapshot(
-            user_id=user_id,
-            metric_date=today,
-            tasks_planned=total,
-            tasks_completed=completed,
-            focus_seconds=today_focus_s,
-            distraction_seconds=today_distract_s,
-            score=productivity_score
+        from app.services.daily import save_today
+        from app.repositories.activity_repository import ActivityRepository
+        await ActivityRepository(self.db).create(
+            user_id, "FOCUS_FINISHED", "Finished a focus session",
+            description=f"{data.productive_seconds // 60} min focused, {data.distracted_seconds // 60} min distracted",
+            entity_type="focus", entity_id=session.id,
         )
-
+        await save_today(self.db, user_id)
+        await self.db.commit()
+        await self.db.refresh(session, ["task"])
         return FocusSessionResponse.model_validate(session)
 
     async def list_sessions(self, user_id: UUID) -> List[FocusSessionResponse]:

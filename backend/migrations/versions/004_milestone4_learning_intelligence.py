@@ -16,6 +16,10 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
+    # This revision ID exceeds Alembic's default VARCHAR(32) on PostgreSQL.
+    # Widen before Alembic records it, preserving existing revision IDs.
+    if op.get_bind().dialect.name == "postgresql":
+        op.alter_column("alembic_version", "version_num", type_=sa.String(128))
     # 1. roles table
     op.create_table(
         'roles',

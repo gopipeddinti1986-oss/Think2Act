@@ -64,9 +64,11 @@ export const plannerApi = {
       method: 'DELETE',
     }),
 
+  confirm: (confirmed_slots: AutoScheduleSuggestion[]) =>
+    apiClient.post('/planner/confirm', {confirmed_slots}),
+
   autoSchedule: (date?: string) =>
-    apiClient<AutoScheduleResponse>('/planner/auto-schedule', {
+    apiClient<AutoScheduleResponse>(`/planner/auto-schedule${date ? '?schedule_date=' + date + 'T00:00:00' : ''}`, {
       method: 'POST',
-      body: JSON.stringify({ schedule_date: date }),
     }),
 };

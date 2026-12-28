@@ -53,17 +53,11 @@ class SkillService:
         await self.ensure_default_seeds()
         user_skills = await self.skill_repo.list_user_skills(user_id)
         
-        # If user has no skills initialized yet, initialize all catalog skills
         if not user_skills:
-            all_skills = await self.skill_repo.list_all()
-            for s in all_skills:
-                await self.skill_repo.update_user_skill_level(
-                    user_id=user_id,
-                    skill_id=s.id,
-                    level=30.0,
-                    confidence=0.4,
-                    reason="Initial profile setup"
-                )
+            from app.models.skill import UserSkill
+            for skill in await self.skill_repo.list_all():
+                self.db.add(UserSkill(user_id=user_id, skill_id=skill.id, level=0, confidence=0))
+            await self.db.commit()
             user_skills = await self.skill_repo.list_user_skills(user_id)
 
         responses: List[UserSkillResponse] = []
@@ -172,6 +166,9 @@ class SkillService:
     async def on_task_completed(self, user_id: UUID, task_id: UUID, task_title: str, commit: bool = True):
         task_skills = await self.skill_repo.get_task_skills(task_id)
         for skill in task_skills:
+            existing = await self.evidence_repo.list_by_user_and_skill(user_id, skill.id)
+            if any(e.source_type == "TASK_EXECUTION" and e.source_id == task_id for e in existing):
+                continue
             await self.add_evidence_and_recalculate(
                 user_id=user_id,
                 data=EvidenceCreate(

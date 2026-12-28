@@ -11,6 +11,10 @@ from app.schemas.planner import (
     AutoScheduleResponse, AutoScheduleSuggestion
 )
 
+def utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 class PlannerService:
     def __init__(self, db: AsyncSession):
         self.planner_repo = PlannerRepository(db)
@@ -26,19 +30,34 @@ class PlannerService:
         entries = await self.planner_repo.list_by_user_and_range(user_id, start_time, end_time)
         return [PlannerEntryResponse.model_validate(e) for e in entries]
 
-    async def create_entry(self, user_id: UUID, data: PlannerEntryCreate) -> PlannerEntryResponse:
+    async def create_entry(self, user_id: UUID, data: PlannerEntryCreate, *, commit: bool = True) -> PlannerEntryResponse:
         # Verify task belongs to user
         task = await self.task_repo.get_by_id(data.task_id, user_id)
         if not task:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
         
+        data.start_at, data.end_at = utc(data.start_at), utc(data.end_at)
         if data.end_at <= data.start_at:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End time must be after start time.")
 
-        entry = await self.planner_repo.create(user_id, data)
+        if task.status in ("CANCELLED", "COMPLETED"):
+            raise HTTPException(409, "This task is no longer active.")
+        if await self.planner_repo.overlaps(user_id, data.start_at, data.end_at):
+            raise HTTPException(409, "The proposed block overlaps another block.")
+        entry = await self.planner_repo.create(user_id, data, commit=commit)
         return PlannerEntryResponse.model_validate(entry)
 
     async def update_entry(self, entry_id: UUID, user_id: UUID, data: PlannerEntryUpdate) -> PlannerEntryResponse:
+        existing = await self.planner_repo.get_by_id(entry_id, user_id)
+        if not existing:
+            raise HTTPException(404, "Planner entry not found.")
+        start = utc(data.start_at or existing.start_at)
+        end = utc(data.end_at or existing.end_at)
+        if end <= start:
+            raise HTTPException(400, "End time must be after start time.")
+        if any(e.id != entry_id for e in await self.planner_repo.overlaps(user_id, start, end)):
+            raise HTTPException(409, "The proposed block overlaps another block.")
+        data.start_at, data.end_at = start, end
         entry = await self.planner_repo.update(entry_id, user_id, data)
         if not entry:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Planner entry not found.")
@@ -60,44 +79,47 @@ class PlannerService:
         start_h, start_m = [int(p) for p in work_start_str.split(":")[:2]]
         end_h, end_m = [int(p) for p in work_end_str.split(":")[:2]]
 
+        from app.services.daily import user_zone
+        zone = await user_zone(self.planner_repo.db, user_id)
+        schedule_date = schedule_date.replace(tzinfo=zone)
         day_start = schedule_date.replace(hour=start_h, minute=start_m, second=0, microsecond=0)
         day_end = schedule_date.replace(hour=end_h, minute=end_m, second=0, microsecond=0)
 
         # Query existing planner entries on this day
         day_range_start = schedule_date.replace(hour=0, minute=0, second=0, microsecond=0)
         day_range_end = schedule_date.replace(hour=23, minute=59, second=59, microsecond=999999)
-        existing_entries = await self.planner_repo.list_by_user_and_range(user_id, day_range_start, day_range_end)
+        day_start, day_end = utc(day_start), utc(day_end)
+        now = datetime.now(timezone.utc)
+        day_start = max(day_start, (now + timedelta(seconds=59)).replace(second=0, microsecond=0))
+        existing_entries = await self.planner_repo.overlaps(
+            user_id, utc(day_range_start), utc(day_range_end)
+        )
 
         occupied_slots: List[tuple] = []
         already_scheduled_task_ids = set()
         for e in existing_entries:
             if getattr(e, "status", None) != "CANCELLED":
-                occupied_slots.append((e.start_at, e.end_at))
+                occupied_slots.append((utc(e.start_at), utc(e.end_at)))
                 if getattr(e, "task_id", None):
                     already_scheduled_task_ids.add(e.task_id)
 
         occupied_slots.sort(key=lambda x: x[0])
 
-        # Calculate actual available hours
-        total_work_minutes = max(0, int((day_end - day_start).total_seconds() / 60))
-        booked_minutes = 0
-        for s, e in occupied_slots:
-            # Normalize naive/aware datetime comparison if needed
-            s_cmp = s.replace(tzinfo=day_start.tzinfo) if (s.tzinfo and not day_start.tzinfo) or (not s.tzinfo and day_start.tzinfo) else s
-            e_cmp = e.replace(tzinfo=day_end.tzinfo) if (e.tzinfo and not day_end.tzinfo) or (not e.tzinfo and day_end.tzinfo) else e
-            overlap_start = max(day_start, s_cmp)
-            overlap_end = min(day_end, e_cmp)
-            if overlap_end > overlap_start:
-                booked_minutes += int((overlap_end - overlap_start).total_seconds() / 60)
-
-        available_minutes = max(0, total_work_minutes - booked_minutes)
-        available_hours = round(available_minutes / 60.0, 1)
+        # Count the union of occupied time, including blocks crossing midnight.
+        cursor = day_start
+        free = 0
+        for start, end in occupied_slots:
+            if start >= day_end:
+                break
+            free += max(0, (start - cursor).total_seconds())
+            cursor = max(cursor, end)
+        available_hours = round((free + max(0, (day_end - cursor).total_seconds())) / 3600, 1)
 
         # Get pending tasks
-        pending_tasks = await self.task_repo.list_by_user(user_id, status="TODO")
+        pending_tasks = await self.task_repo.list_by_user(user_id, limit=None)
         unscheduled_tasks = [
             t for t in pending_tasks 
-            if t.id not in already_scheduled_task_ids and str(t.status) not in ("COMPLETED", "CANCELLED")
+            if t.id not in already_scheduled_task_ids and t.status in ("TODO", "IN_PROGRESS")
         ]
 
         priority_weight = {"URGENT": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
@@ -111,21 +133,16 @@ class PlannerService:
             duration = task.estimated_minutes or preferred_sprint
             dur_delta = timedelta(minutes=duration)
 
-            # Advance current_slot past any overlapping occupied slots
-            conflict = True
-            while conflict:
-                conflict = False
-                for occ_start, occ_end in occupied_slots:
-                    occ_s_cmp = occ_start.replace(tzinfo=current_slot.tzinfo) if (occ_start.tzinfo and not current_slot.tzinfo) or (not occ_start.tzinfo and current_slot.tzinfo) else occ_start
-                    occ_e_cmp = occ_end.replace(tzinfo=current_slot.tzinfo) if (occ_end.tzinfo and not current_slot.tzinfo) or (not occ_end.tzinfo and current_slot.tzinfo) else occ_end
-                    if max(current_slot, occ_s_cmp) < min(current_slot + dur_delta, occ_e_cmp):
-                        current_slot = occ_e_cmp + timedelta(minutes=10)
-                        conflict = True
-                        break
-
-            slot_end = current_slot + dur_delta
+            candidate = current_slot
+            for start, end in occupied_slots:
+                if candidate + dur_delta <= start:
+                    break
+                if candidate < end:
+                    candidate = end + timedelta(minutes=10)
+            slot_end = candidate + dur_delta
             if slot_end > day_end:
-                break
+                continue  # A shorter later task may still fit.
+            current_slot = candidate
 
             suggestions.append(AutoScheduleSuggestion(
                 task_id=task.id,
@@ -157,11 +174,12 @@ class PlannerService:
         work_end: datetime
     ) -> dict:
         uid = UUID(str(user_id)) if not isinstance(user_id, UUID) else user_id
+        work_start, work_end = utc(work_start), utc(work_end)
         pending_tasks = await self.task_repo.list_by_user(uid)
         active_tasks = [t for t in pending_tasks if str(t.status) not in ("COMPLETED", "CANCELLED")]
 
         existing_entries = await self.planner_repo.list_by_user_and_range(uid, work_start, work_end)
-        occupied_slots = [(e.start_at, e.end_at) for e in existing_entries if getattr(e, "status", None) != "CANCELLED"]
+        occupied_slots = [(utc(e.start_at), utc(e.end_at)) for e in existing_entries if getattr(e, "status", None) != "CANCELLED"]
         occupied_slots.sort(key=lambda x: x[0])
         already_scheduled_task_ids = {e.task_id for e in existing_entries if getattr(e, "task_id", None)}
 
@@ -223,27 +241,10 @@ class PlannerService:
         uid = UUID(str(user_id)) if not isinstance(user_id, UUID) else user_id
         scheduled_entries = []
         for slot in confirmed_slots:
-            slot_dict = slot if isinstance(slot, dict) else (slot.model_dump() if hasattr(slot, "model_dump") else slot.__dict__)
-            t_id = slot_dict.get("task_id")
-            st_raw = slot_dict.get("proposed_start_time") or slot_dict.get("start_at")
-            et_raw = slot_dict.get("proposed_end_time") or slot_dict.get("end_at")
-            
-            if isinstance(st_raw, str):
-                start_at = datetime.fromisoformat(st_raw.replace("Z", "+00:00"))
-            else:
-                start_at = st_raw
-                
-            if isinstance(et_raw, str):
-                end_at = datetime.fromisoformat(et_raw.replace("Z", "+00:00"))
-            else:
-                end_at = et_raw
-            
-            entry = await self.planner_repo.create(uid, PlannerEntryCreate(
-                task_id=UUID(str(t_id)),
-                start_at=start_at,
-                end_at=end_at,
-                status="SCHEDULED",
-                source="AUTO"
-            ))
+            entry = await self.create_entry(uid, PlannerEntryCreate(
+                task_id=slot.task_id, start_at=slot.start_at, end_at=slot.end_at,
+                source="AUTO_SUGGESTED"
+            ), commit=False)
             scheduled_entries.append(str(entry.id))
+        await self.planner_repo.db.commit()
         return {"confirmed": len(scheduled_entries), "entry_ids": scheduled_entries}

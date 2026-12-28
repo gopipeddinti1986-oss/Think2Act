@@ -121,6 +121,6 @@ class InterviewRepository:
         q.score = evaluation["score"]
         q.ai_feedback = evaluation["ai_feedback"]
         
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(q)
         return q

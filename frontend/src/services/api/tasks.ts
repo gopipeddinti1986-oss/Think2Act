@@ -2,6 +2,7 @@ import { apiClient } from './client';
 import { Task, Priority, TaskStatus } from '@/types';
 
 export interface CreateTaskInput {
+  skill_ids?: string[];
   title: string;
   description?: string;
   goal_id?: string;

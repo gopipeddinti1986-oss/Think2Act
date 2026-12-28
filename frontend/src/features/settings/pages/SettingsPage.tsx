@@ -17,6 +17,7 @@ import {
   Trash2,
   Sparkles
 } from 'lucide-react';
+import { apiClient } from '@/services/api/client';
 import { settingsApi, UserSettingsData } from '@/services/api/settings';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -42,7 +43,7 @@ export function SettingsPage() {
     bio: '',
     location: '',
     organization: '',
-    target_role: 'Backend Software Engineer',
+    target_role: '',
     target_companies: ['Google', 'Stripe', 'Databricks'],
     career_mode: 'ACTIVE_SEARCH',
     github_handle: '',
@@ -53,11 +54,15 @@ export function SettingsPage() {
   // Preferences local state
   const [workingHoursStart, setWorkingHoursStart] = useState('09:00');
   const [workingHoursEnd, setWorkingHoursEnd] = useState('18:00');
-  const [dailyFocusTarget, setDailyFocusTarget] = useState('4');
+  const [sprintMinutes, setSprintMinutes] = useState('45');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
   useEffect(() => {
     if (settings) {
+      setWorkingHoursStart(settings.work_start_time);
+      setWorkingHoursEnd(settings.work_end_time);
+      setSprintMinutes(String(settings.preferred_sprint_minutes));
+      setNotificationsEnabled(settings.notification_preferences.execution_reminders ?? true);
       setFormData({
         name: settings.name || user?.name || '',
         email: settings.email || user?.email || '',
@@ -66,7 +71,7 @@ export function SettingsPage() {
         bio: settings.bio || '',
         location: settings.location || '',
         organization: settings.organization || '',
-        target_role: settings.target_role || 'Backend Software Engineer',
+        target_role: settings.target_role || '',
         target_companies: settings.target_companies || ['Google', 'Stripe', 'Databricks'],
         career_mode: settings.career_mode || 'ACTIVE_SEARCH',
         github_handle: settings.github_handle || '',
@@ -75,6 +80,17 @@ export function SettingsPage() {
       });
     }
   }, [settings, user]);
+
+  const availability = useMutation({
+    mutationFn: () => apiClient.put('/settings/availability', {
+      work_start_time: workingHoursStart, work_end_time: workingHoursEnd,
+      preferred_sprint_minutes: Number(sprintMinutes), execution_reminders: notificationsEnabled,
+    }),
+    onSuccess: () => {
+      for (const key of ['settings', 'reminders', 'dashboard']) queryClient.invalidateQueries({queryKey:[key]});
+      showSuccessFeedback('Planner preferences updated.');
+    },
+  });
 
   const profileMutation = useMutation({
     mutationFn: (data: Partial<UserSettingsData>) => settingsApi.updateProfile(data),
@@ -239,6 +255,8 @@ export function SettingsPage() {
                 onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
                 className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-brand-500"
               >
+                {formData.timezone && !['UTC','America/New_York','America/Los_Angeles','Europe/London','Asia/Kolkata','Asia/Tokyo'].includes(formData.timezone) &&
+                  <option value={formData.timezone}>{formData.timezone}</option>}
                 <option value="UTC">UTC (Coordinated Universal Time)</option>
                 <option value="America/New_York">America/New_York (EST)</option>
                 <option value="America/Los_Angeles">America/Los_Angeles (PST)</option>
@@ -454,13 +472,13 @@ export function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300">Daily Focus Target (Hours)</label>
+              <label className="text-xs font-semibold text-slate-300">Preferred sprint (minutes)</label>
               <input
                 type="number"
-                min="1"
-                max="12"
-                value={dailyFocusTarget}
-                onChange={(e) => setDailyFocusTarget(e.target.value)}
+                min="5"
+                max="180"
+                value={sprintMinutes}
+                onChange={(e) => setSprintMinutes(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-brand-500"
               />
             </div>
@@ -483,8 +501,9 @@ export function SettingsPage() {
           </div>
 
           <div className="flex justify-end pt-4 border-t border-slate-800">
+            {availability.isError && <p role="alert">Check your hours and sprint length.</p>}
             <button
-              onClick={() => showSuccessFeedback('Planner preferences updated.')}
+              disabled={availability.isPending} onClick={() => availability.mutate()}
               className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold rounded-xl flex items-center space-x-2 shadow-lg shadow-brand-500/25 transition-all cursor-pointer"
             >
               <Save className="w-4 h-4" />

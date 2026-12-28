@@ -4,7 +4,9 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.task_repository import TaskRepository
 from app.repositories.skill_repository import SkillRepository
-from app.repositories.evidence_repository import EvidenceRepository
+from app.models.goal import Goal
+from app.models.skill import TaskSkill
+from sqlalchemy import select
 from app.repositories.activity_repository import ActivityRepository
 from app.schemas.task import TaskCreate, TaskUpdate, TaskResponse
 
@@ -13,7 +15,6 @@ class TaskService:
         self.db = db
         self.repo = TaskRepository(db)
         self.skill_repo = SkillRepository(db)
-        self.evidence_repo = EvidenceRepository(db)
         self.activity_repo = ActivityRepository(db)
 
     async def list_tasks(
@@ -43,12 +44,29 @@ class TaskService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
         return TaskResponse.model_validate(task)
 
-    async def create_task(self, user_id: UUID, data: TaskCreate) -> TaskResponse:
-        task = await self.repo.create(user_id, data)
+    async def validate_goal(self, user_id, goal_id):
+        if goal_id and not await self.db.scalar(select(Goal.id).where(
+            Goal.user_id == user_id, Goal.id == goal_id
+        )):
+            raise HTTPException(404, "Goal not found.")
+
+    async def create_task(self, user_id: UUID, data: TaskCreate, *, commit=True) -> TaskResponse:
+        data.title = data.title.strip()
+        if not data.title:
+            raise HTTPException(422, "A task needs a title.")
+        await self.validate_goal(user_id, data.goal_id)
+        completed = data.status == "COMPLETED"
+        if completed:
+            data = data.model_copy(update={"status": "TODO"})
+        task = await self.repo.create(user_id, data, commit=False)
+        for skill_id in set(data.skill_ids):
+            if not await self.skill_repo.get_by_id(skill_id):
+                raise HTTPException(404, "Skill not found.")
+            self.db.add(TaskSkill(task_id=task.id, skill_id=skill_id))
         await self.activity_repo.create(
             user_id=user_id,
             event_type="TASK_CREATED",
-            title=f"Created Task: {task.title}",
+            title=f"Created Task: {task.title}"[:255],
             description=task.description,
             entity_type="task",
             entity_id=task.id,
@@ -59,20 +77,35 @@ class TaskService:
                 "goal_id": str(task.goal_id) if task.goal_id else None
             }
         )
-        await self.db.commit()
+        if completed:
+            return await self.complete_task(task.id, user_id, commit=commit)
+        if commit:
+            await self.db.commit()
         return TaskResponse.model_validate(task)
 
     async def update_task(self, task_id: UUID, user_id: UUID, data: TaskUpdate) -> TaskResponse:
-        task = await self.repo.update(task_id, user_id, data)
+        await self.validate_goal(user_id, data.goal_id)
+        changes = data.model_dump(exclude_unset=True)
+        complete = changes.get("status") == "COMPLETED"
+        if complete:
+            changes.pop("status")
+        task = await self.repo.update(task_id, user_id, TaskUpdate(**changes), commit=False)
         if not task:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
+            raise HTTPException(404, "Task not found.")
+        if complete:
+            return await self.complete_task(task_id, user_id)
+        if task.status != "COMPLETED":
+            task.completed_at = None
+        await self.db.commit()
+        await self.db.refresh(task)
         return TaskResponse.model_validate(task)
 
     async def complete_task(
         self,
         task_id: UUID,
         user_id: UUID,
-        actual_duration_minutes: Optional[int] = None
+        actual_duration_minutes: Optional[int] = None,
+        *, commit: bool = True
     ) -> TaskResponse:
         """
         Completes a task atomically:
@@ -84,14 +117,28 @@ class TaskService:
         All operations are committed in a single atomic database transaction.
         """
         try:
-            task = await self.repo.complete(task_id, user_id, commit=False)
+            changed = await self.repo.mark_completed(task_id, user_id)
+            task = await self.repo.get_by_id(task_id, user_id)
             if not task:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
 
+            if not changed:
+                if commit:
+                    await self.db.commit()
+                await self.db.refresh(task)
+                return TaskResponse.model_validate(task)
             if actual_duration_minutes is not None:
+                if actual_duration_minutes < 0:
+                    raise HTTPException(422, "Duration must be nonnegative.")
                 task.actual_minutes = actual_duration_minutes
                 await self.db.flush()
 
+            from app.models.planner import PlannerEntry
+            from sqlalchemy import update
+            await self.db.execute(update(PlannerEntry).where(
+                PlannerEntry.task_id == task_id, PlannerEntry.user_id == user_id,
+                PlannerEntry.status == "SCHEDULED"
+            ).values(status="COMPLETED"))
             # Wire Evidence Graph for linked skills within the same transaction
             from app.services.skill_service import SkillService
             skill_service = SkillService(self.db)
@@ -101,7 +148,7 @@ class TaskService:
             await self.activity_repo.create(
                 user_id=user_id,
                 event_type="TASK_COMPLETED",
-                title=f"Completed Task: {task.title}",
+                title=f"Completed Task: {task.title}"[:255],
                 description=f"Logged {task.actual_minutes} minutes of execution time.",
                 entity_type="task",
                 entity_id=task.id,
@@ -112,8 +159,12 @@ class TaskService:
                 }
             )
 
-            # Single atomic commit
-            await self.db.commit()
+            if commit:
+                from app.services.daily import save_today
+                await save_today(self.db, user_id)
+                await self.db.commit()
+            else:
+                await self.db.flush()
             await self.db.refresh(task)
             return TaskResponse.model_validate(task)
 

@@ -1,6 +1,10 @@
 import { apiClient } from './client';
 
 export interface UserSettingsData {
+  work_start_time: string;
+  work_end_time: string;
+  preferred_sprint_minutes: number;
+  notification_preferences: {execution_reminders?: boolean};
   user_id: string;
   name: string;
   email: string;

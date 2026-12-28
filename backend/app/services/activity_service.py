@@ -34,7 +34,8 @@ class ActivityService:
         self,
         user_id: UUID,
         limit: int = 20,
+        offset: int = 0,
         event_type: Optional[str] = None
     ) -> List[ActivityEventResponse]:
-        events = await self.repo.list_by_user(user_id, event_type=event_type, limit=limit)
+        events = await self.repo.list_by_user(user_id, event_type=event_type, limit=limit, offset=offset)
         return [ActivityEventResponse.model_validate(e) for e in events]

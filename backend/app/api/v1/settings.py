@@ -117,12 +117,18 @@ async def update_availability(
         profile = UserProfile(user_id=current_user.id)
         db.add(profile)
 
-    if "work_start_time" in payload:
-        profile.work_start_time = payload["work_start_time"]
-    if "work_end_time" in payload:
-        profile.work_end_time = payload["work_end_time"]
-    if "preferred_sprint_minutes" in payload:
-        profile.preferred_sprint_minutes = int(payload["preferred_sprint_minutes"])
+    import re
+    start = str(payload.get("work_start_time", profile.work_start_time))
+    end = str(payload.get("work_end_time", profile.work_end_time))
+    sprint = payload.get("preferred_sprint_minutes", profile.preferred_sprint_minutes)
+    if (not all(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", t) for t in (start, end))
+            or start >= end or not isinstance(sprint, int) or not 5 <= sprint <= 180):
+        raise HTTPException(422, "Check work hours and sprint duration.")
+    profile.work_start_time, profile.work_end_time = start, end
+    profile.preferred_sprint_minutes = sprint
+    if "execution_reminders" in payload:
+        profile.notification_preferences = {**(profile.notification_preferences or {}),
+                                            "execution_reminders": bool(payload["execution_reminders"])}
 
     await db.commit()
     return {"message": "Work availability updated successfully."}

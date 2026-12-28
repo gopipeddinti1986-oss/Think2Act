@@ -37,9 +37,11 @@ export function AIPage() {
     mutationFn: (actionId: string) => aiApi.confirmAction(actionId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ai_conversation'] });
-      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      for (const key of ['tasks', 'skills', 'evidence', 'productivity', 'goals']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['planner'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 

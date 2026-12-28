@@ -4,13 +4,13 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.ai_repository import AIRepository
-from app.repositories.task_repository import TaskRepository
-from app.repositories.planner_repository import PlannerRepository
 from app.ai.orchestrator import AIOrchestrator
 from app.schemas.ai import (
     AIConversationResponse, AIMessageResponse, AIActionResponse,
     ChatRequest, ChatResponse
 )
+from app.services.task_service import TaskService
+from app.services.planner_service import PlannerService
 from app.schemas.task import TaskCreate
 from app.schemas.planner import PlannerEntryCreate
 
@@ -18,8 +18,6 @@ class AIService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.ai_repo = AIRepository(db)
-        self.task_repo = TaskRepository(db)
-        self.planner_repo = PlannerRepository(db)
         self.orchestrator = AIOrchestrator(db)
 
     async def list_conversations(self, user_id: UUID) -> List[AIConversationResponse]:
@@ -84,7 +82,7 @@ class AIService:
 
         # Execute based on action_type
         if action.action_type == "CREATE_TASK":
-            await self.task_repo.create(
+            await TaskService(self.db).create_task(
                 user_id=user_id,
                 data=TaskCreate(
                     title=payload.get("title", "AI Task"),
@@ -92,12 +90,12 @@ class AIService:
                     priority=payload.get("priority", "MEDIUM"),
                     estimated_minutes=payload.get("estimated_minutes", 45),
                     category=payload.get("category", "General"),
-                    status="TODO"
-                )
+                    status="TODO", source="AI"
+                ), commit=False
             )
 
         elif action.action_type == "SCHEDULE_TASK":
-            await self.planner_repo.create(
+            await PlannerService(self.db).create_entry(
                 user_id=user_id,
                 data=PlannerEntryCreate(
                     task_id=UUID(payload["task_id"]),
@@ -105,12 +103,16 @@ class AIService:
                     end_at=datetime.fromisoformat(payload["end_at"]),
                     status="SCHEDULED",
                     source="AI_COACH"
-                )
+                ), commit=False
             )
 
         elif action.action_type == "COMPLETE_TASK":
             task_id = action.target_id or UUID(payload["task_id"])
-            await self.task_repo.complete(task_id, user_id)
+            await TaskService(self.db).complete_task(task_id, user_id, commit=False)
+            from app.services.daily import save_today
+            await save_today(self.db, user_id)
+        else:
+            raise HTTPException(400, "Unsupported action.")
 
         action.status = "EXECUTED"
         action.confirmed_at = datetime.now(timezone.utc)

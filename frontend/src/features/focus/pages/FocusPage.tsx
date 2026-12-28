@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { focusApi } from '@/services/api/focus';
@@ -8,17 +9,14 @@ import { Play, Square, AlertCircle } from 'lucide-react';
 export function FocusPage() {
   const queryClient = useQueryClient();
 
-  const [isRunning, setIsRunning] = useState(false);
-  const [isDistracted, setIsDistracted] = useState(false);
-  const [productiveSeconds, setProductiveSeconds] = useState(0);
-  const [distractedSeconds, setDistractedSeconds] = useState(0);
-  const [selectedTaskId, setSelectedTaskId] = useState<string>('');
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  useEffect(() => {setSelectedTaskId(params.get('taskId') || '');}, [params]);
+  const [selectedTaskId, setSelectedTaskId] = useState(params.get('taskId') || '');
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
-
   const { data: tasks = [] } = useQuery({
-    queryKey: ['tasks'],
-    queryFn: () => tasksApi.list({ status: 'TODO' }),
+    queryKey: ['tasks', 'active'],
+    queryFn: () => tasksApi.list(),
+    select: rows => rows.filter(t => ['TODO', 'IN_PROGRESS'].includes(t.status)),
   });
 
   const { data: todaySummary } = useQuery({
@@ -26,29 +24,54 @@ export function FocusPage() {
     queryFn: () => focusApi.getToday(),
   });
 
-  // Active timer ticker
+  const active = useQuery({
+    queryKey: ['focus_active'],
+    queryFn: focusApi.getActive,
+    refetchOnMount: 'always',
+    gcTime: 0,
+  });
+  const session = active.data;
+  const activeSessionId = session?.id;
+  const isRunning = !!session;
+  const [now, setNow] = useState(Date.now);
+  const [breaks, setBreaks] = useState({total: 0, since: 0});
+  const storageKey = 'focus-breaks-' + activeSessionId;
+
   useEffect(() => {
-    let interval: any = null;
-    if (isRunning) {
-      interval = setInterval(() => {
-        if (isDistracted) {
-          setDistractedSeconds((prev) => prev + 1);
-        } else {
-          setProductiveSeconds((prev) => prev + 1);
-        }
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isRunning, isDistracted]);
+    if (!activeSessionId) return;
+    const saved = localStorage.getItem(storageKey);
+    setBreaks(saved ? JSON.parse(saved) : {total: 0, since: 0});
+    setNow(Date.now());
+  }, [activeSessionId, storageKey]);
+
+  useEffect(() => {
+    if (!isRunning || completeModalOpen) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRunning, completeModalOpen]);
+
+  const isDistracted = breaks.since > 0;
+  const elapsed = session ? Math.max(0, now - Date.parse(session.started_at)) : 0;
+  const distracted = Math.min(elapsed, breaks.total + (isDistracted ? Math.max(0, now - breaks.since) : 0));
+  const distractedSeconds = Math.floor(distracted / 1000);
+  const productiveSeconds = Math.floor(elapsed / 1000) - distractedSeconds;
+  const toggleDistraction = () => {
+    const time = Date.now();
+    const next = isDistracted
+      ? {total: breaks.total + Math.max(0, time - breaks.since), since: 0}
+      : {total: breaks.total, since: time};
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    setBreaks(next);
+    setNow(time);
+  };
 
   const startMutation = useMutation({
     mutationFn: (taskId?: string) => focusApi.start(taskId || undefined),
-    onSuccess: (session) => {
-      setActiveSessionId(session.id);
-      setIsRunning(true);
-      setIsDistracted(false);
+    onSuccess: data => {
+      queryClient.setQueryData(['focus_active'], data);
+      queryClient.invalidateQueries({queryKey: ['tasks']});
     },
   });
 
@@ -64,22 +87,20 @@ export function FocusPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['focus_today'] });
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['productivity'] });
-      setIsRunning(false);
-      setIsDistracted(false);
-      setProductiveSeconds(0);
-      setDistractedSeconds(0);
-      setActiveSessionId(null);
+      localStorage.removeItem(storageKey);
+      queryClient.setQueryData(['focus_active'], null);
+      for (const key of ['skills', 'evidence', 'planner', 'goals', 'activity']) {
+        queryClient.invalidateQueries({queryKey: [key]});
+      }
+      setSelectedTaskId('');
     },
   });
 
-  const handleStart = async () => {
-    await startMutation.mutateAsync(selectedTaskId || undefined);
-  };
-
+  const handleStart = () => startMutation.mutate(selectedTaskId || undefined);
   const handleStop = () => {
-    setIsRunning(false);
+    setNow(Date.now());
     setCompleteModalOpen(true);
   };
 
@@ -89,7 +110,9 @@ export function FocusPage() {
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  const selectedTask = tasks.find((t) => t.id === selectedTaskId);
+  const selectedTask = session ? session.task : tasks.find(t => t.id === selectedTaskId);
+  if (active.isPending) return <p>Checking for an active session...</p>;
+  if (active.isError) return <button onClick={() => active.refetch()}>Retry loading session</button>;
 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
@@ -100,7 +123,7 @@ export function FocusPage() {
         </p>
       </div>
 
-      {/* Main Timer Display */}
+      {startMutation.isError && <p role="alert">Could not start a session. Please retry.</p>}
       <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-8 md:p-12 text-center shadow-2xl backdrop-blur-md relative overflow-hidden">
         {/* Glow ambient */}
         <div className={`absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full blur-3xl transition-all duration-700 pointer-events-none ${
@@ -155,7 +178,7 @@ export function FocusPage() {
         <div className="flex items-center justify-center gap-4 mt-8">
           {!isRunning ? (
             <button
-              onClick={handleStart}
+              onClick={handleStart} disabled={startMutation.isPending || (!!selectedTaskId && !selectedTask)}
               className="px-8 py-3.5 bg-brand-600 hover:bg-brand-500 text-white font-bold text-base rounded-2xl shadow-xl shadow-brand-500/30 hover:shadow-brand-500/50 flex items-center space-x-2.5 transition-all cursor-pointer group"
             >
               <Play className="w-5 h-5 fill-current transition-transform group-hover:scale-110" />
@@ -164,7 +187,7 @@ export function FocusPage() {
           ) : (
             <>
               <button
-                onClick={() => setIsDistracted(!isDistracted)}
+                onClick={toggleDistraction}
                 className={`px-5 py-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer flex items-center space-x-2 ${
                   isDistracted
                     ? 'bg-amber-500 text-slate-950 border-amber-400'
@@ -220,7 +243,8 @@ export function FocusPage() {
 
       {/* Completion Review Modal */}
       <FocusCompleteModal
-        isOpen={completeModalOpen}
+        key={activeSessionId}
+        isOpen={completeModalOpen && isRunning}
         productiveSeconds={productiveSeconds}
         distractedSeconds={distractedSeconds}
         taskTitle={selectedTask?.title}

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
+from pydantic import field_validator, AliasChoices, Field
 from typing import Optional, List, Any
 from app.schemas.task import TaskResponse
 
@@ -20,6 +21,11 @@ class PlannerEntryUpdate(BaseModel):
     status: Optional[str] = None
 
 class PlannerEntryResponse(PlannerEntryBase):
+    @field_validator("start_at", "end_at")
+    @classmethod
+    def restore_timezone(cls, value):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
     id: UUID
     user_id: UUID
     created_at: datetime
@@ -58,5 +64,11 @@ class PlannerSuggestionResponse(BaseModel):
     total_suggested_minutes: int
     slots: List[Any]
 
+class ConfirmSlot(BaseModel):
+    task_id: UUID
+    start_at: datetime = Field(validation_alias=AliasChoices("start_at", "proposed_start_time"))
+    end_at: datetime = Field(validation_alias=AliasChoices("end_at", "proposed_end_time"))
+
+
 class BatchConfirmScheduleRequest(BaseModel):
-    confirmed_slots: List[Any]
+    confirmed_slots: List[ConfirmSlot] = Field(min_length=1, max_length=200)
