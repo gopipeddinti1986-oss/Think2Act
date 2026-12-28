@@ -21,7 +21,10 @@ from app.api.v1.health import router as health_router
 
 from app.api.v1.execution import router as execution_router
 
+from app.api.v1.imports import router as imports_router
+
 api_router = APIRouter()
+api_router.include_router(imports_router, prefix="/imports", tags=["Public evidence"])
 api_router.include_router(execution_router, tags=["Execution"])
 
 api_router.include_router(health_router, tags=["Health"])

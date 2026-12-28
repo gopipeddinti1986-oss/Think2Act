@@ -22,6 +22,16 @@ Daily analytics follow the profile time zone. A session counts on the day it fin
 
 Job listings, resume scoring, interview practice and the initial decision example include demonstration data. The default coach is rule-based. The readiness benchmark uses the built-in role catalog.
 
+## Coach and learning
+
+After upgrading an existing checkout, run `alembic upgrade head` from `backend` against the intended database before starting the API. Revision 013 adds an optional task link to each milestone. Existing milestones are preserved without guessing links to previous tasks.
+
+- **Thought** offers local generation and an optional coach breakdown. Review drafts before saving. The coach can also propose creating, scheduling and completing tasks. Each chat proposal needs an explicit decision.
+- **AI Coach** uses local rules by default. For remote inference set `AI_PROVIDER` to `openai`, `groq` or `gemini`, set `AI_MODEL` to a supported tool-calling model, and set `AI_API_KEY` in the server environment. Restart the backend. Keep credentials out of browser configuration and source control.
+- Remote requests include the prompt, recent conversation, task and goal titles, work hours, progress and skill gaps. Use local mode for private material. The UI reports provider mode, fallback, daily requests and provider-reported tokens. `AI_DAILY_LIMIT` defaults to 50 requests per user and profile day. This limits requests, not currency spend.
+- **Learning** compares skills against nine built-in role benchmarks. Select a target, link a goal and generate practice tasks. Readiness is the importance-weighted percentage of target points reached, capped per skill. Experience and confidence influence which drills appear. New evidence updates the comparison. Generate a fresh plan to adapt remaining work without rewriting a previous plan.
+- **Skills** supports opt-in previews of original public GitHub repositories and accepted Codeforces submissions, plus manually supplied LeetCode problem links. Import only your own work. No private account tokens are needed. Repeated imports skip the same source ID. Public handles do not verify ownership. Language and practice estimates are approximate. Repeated evidence of the same type receives diminishing weight.
+
 ## Verification
 
 From `backend`, install `requirements.txt` and run `python -m pytest -q`. Tests use isolated SQLite databases. From `frontend`, run `npm ci` and `npm run build`. For the optional browser smoke test, build with `VITE_API_URL=/api/v1`, install Python Playwright and Chrome, then run `python tests/browser_smoke.py` from `backend`. The test serves the build on loopback and migrates a temporary database.

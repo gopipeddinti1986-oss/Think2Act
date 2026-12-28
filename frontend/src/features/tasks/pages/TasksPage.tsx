@@ -32,7 +32,7 @@ export function TasksPage() {
     mutationFn: (data: CreateTaskInput) => tasksApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
       setModalOpen(false);
     },
   });
@@ -41,7 +41,7 @@ export function TasksPage() {
     mutationFn: (id: string) => tasksApi.complete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['skills'] });
       queryClient.invalidateQueries({ queryKey: ['productivity'] });
       queryClient.invalidateQueries({ queryKey: ['evidence'] });
@@ -52,7 +52,7 @@ export function TasksPage() {
     mutationFn: (id: string) => tasksApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 

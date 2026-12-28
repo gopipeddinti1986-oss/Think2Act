@@ -1,6 +1,6 @@
 from typing import List
 from uuid import UUID
-from fastapi import APIRouter, Depends, status
+from fastapi import HTTPException, APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.api.deps import get_current_user
@@ -26,4 +26,7 @@ async def add_manual_evidence(
     db: AsyncSession = Depends(get_db)
 ):
     service = SkillService(db)
+    if data.source_type not in {"MANUAL", "PROJECT", "CERTIFICATE", "PROBLEM_SOLVING"}:
+        raise HTTPException(422, "Choose a manual evidence type.")
+    data.source_id = None
     return await service.add_evidence_and_recalculate(current_user.id, data)

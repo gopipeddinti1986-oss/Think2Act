@@ -21,6 +21,8 @@ class RoleResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class SkillGapItem(BaseModel):
+    confidence: float = 0
+    weighted_gap: float = 0
     skill_id: UUID
     skill_name: str
     category: Optional[str] = None
@@ -51,6 +53,7 @@ class LearningResourceResponse(BaseModel):
 
 class LearningPathItemResponse(BaseModel):
     id: UUID
+    task_id: Optional[UUID] = None
     learning_path_id: UUID
     skill_id: UUID
     skill_name: Optional[str] = None

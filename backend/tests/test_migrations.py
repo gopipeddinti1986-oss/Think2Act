@@ -20,7 +20,18 @@ async def test_alembic_migrations_from_clean_db():
         alembic_cfg.set_main_option("script_location", os.path.join(backend_dir, "migrations").replace(os.sep, '/'))
 
         import asyncio
-        await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
+        await asyncio.to_thread(command.upgrade, alembic_cfg, "012_task_source")
+        import sqlite3
+        import uuid
+        conn = sqlite3.connect(tmp_db_path)
+        try:
+            conn.execute("INSERT INTO learning_path_items (id,learning_path_id,skill_id,title) VALUES (?,?,?,?)",
+                         (uuid.uuid4().hex, uuid.uuid4().hex, uuid.uuid4().hex, "Earlier plan"))
+            conn.commit()
+            await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
+            assert conn.execute("SELECT title, task_id FROM learning_path_items").fetchall() == [("Earlier plan", None)]
+        finally:
+            conn.close()
 
         sync_engine = create_engine(f"sqlite:///{tmp_db_path}")
         inspector = inspect(sync_engine)

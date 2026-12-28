@@ -33,14 +33,14 @@ class AIRepository:
     async def create_conversation(self, user_id: UUID, title: str = "New Coaching Session") -> AIConversation:
         conv = AIConversation(user_id=user_id, title=title)
         self.db.add(conv)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(conv)
         return conv
 
     async def add_message(self, conversation_id: UUID, role: str, content: str) -> AIMessage:
         msg = AIMessage(conversation_id=conversation_id, role=role, content=content)
         self.db.add(msg)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(msg)
         return msg
 
@@ -65,7 +65,7 @@ class AIRepository:
             requires_confirmation=requires_confirmation
         )
         self.db.add(action)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(action)
         return action
 
@@ -73,3 +73,12 @@ class AIRepository:
         stmt = select(AIAction).where(AIAction.id == action_id, AIAction.user_id == user_id)
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def claim(self, action_id, user_id):
+        from fastapi import HTTPException
+        from sqlalchemy import update
+        result = await self.db.execute(update(AIAction).where(
+            AIAction.id == action_id, AIAction.user_id == user_id, AIAction.status == "PENDING"
+        ).values(status="CONFIRMED"))
+        if result.rowcount != 1:
+            raise HTTPException(409, "This proposal has already been resolved.")

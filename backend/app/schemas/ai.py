@@ -45,8 +45,10 @@ class AIConversationResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+from pydantic import Field
+
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
     conversation_id: Optional[UUID] = None
 
 from pydantic import BaseModel, ConfigDict, model_validator

@@ -1,124 +1,82 @@
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timezone, timedelta
+"""Deterministic offline coach and fallback. All writes go through proposal review."""
+import re
+
 from app.ai.providers.base import BaseAIProvider, AIProviderResponse, AIToolCall
 
+
 class MockAIProvider(BaseAIProvider):
-    async def generate_response(
-        self,
-        system_prompt: str,
-        messages: List[Dict[str, str]],
-        tools: Optional[List[Dict[str, Any]]] = None,
-        context: Optional[Dict[str, Any]] = None
-    ) -> AIProviderResponse:
-        user_message = ""
-        for m in reversed(messages):
-            if m.get("role") == "user":
-                user_message = m.get("content", "")
-                break
-
-        msg_lower = user_message.lower()
+    async def generate_response(self, system_prompt, messages, tools=None, context=None):
         ctx = context or {}
-        tasks_summary = ctx.get("tasks_summary", {})
-        recent_tasks = ctx.get("recent_tasks", [])
-        skills = ctx.get("skills", [])
-        pending_count = tasks_summary.get("pending", 0)
-
-        tool_calls: List[AIToolCall] = []
-
-        # Intent 1: Planning / Prioritization / What to do today
-        if any(w in msg_lower for w in ["what should i do", "what to do", "plan today", "prioritize", "schedule"]):
-            if pending_count > 0 and recent_tasks:
-                top_task = recent_tasks[0]
-                now = datetime.now(timezone.utc)
-                start_slot = now + timedelta(hours=1)
-                end_slot = start_slot + timedelta(minutes=45)
-
-                content = (
-                    f"Based on your current execution workload, you have **{pending_count} pending tasks**. "
-                    f"I recommend tackling **'{top_task['title']}'** ({top_task.get('priority', 'MEDIUM')} Priority) during your peak focus window."
-                )
-                if skills:
-                    lowest_skill = sorted(skills, key=lambda s: s.get("level", 0))[0]
-                    content += f" Also, your **{lowest_skill.get('name', 'Core')}** skill is currently at {lowest_skill.get('level', 0)}/100, which provides high career leverage."
-
-                tool_calls.append(AIToolCall(
-                    name="schedule_task",
-                    arguments={
-                        "task_id": top_task["id"],
-                        "task_title": top_task["title"],
-                        "start_at": start_slot.isoformat(),
-                        "end_at": end_slot.isoformat(),
-                        "reason": f"Priority execution block ({top_task.get('priority', 'MEDIUM')})"
-                    }
-                ))
+        message = messages[-1]["content"].strip()
+        text = message.lower()
+        tasks = ctx.get("recent_tasks", [])
+        gaps = ctx.get("skill_gaps", [])
+        sprint = ctx.get("user", {}).get("preferred_sprint_minutes", 45)
+        calls = []
+        if ctx.get("breakdown") or re.search(r"^(create|add|break down)\b", text):
+            thought = re.sub(r"^(?:create|add|break down)(?: a)?(?: tasks?)?[: ]+", "", message, flags=re.I)
+            parts = re.split(r"[;\n,]+|\s+and\s+(?=apply|finish|update|test|build|review|write|study|learn|solve|submit|read|practice)", thought, flags=re.I)
+            for part in parts:
+                title = re.sub(r"^(?:and |I need to |I should )", "", part.strip(), flags=re.I).strip(" .")
+                if not title:
+                    continue
+                minutes = re.search(r"(\d+)\s*(min|hour|hr)", title, re.I)
+                duration = int(minutes[1]) * (1 if minutes[2].lower()=="min" else 60) if minutes else sprint
+                matched = next((s for s in ctx.get("skill_gaps", [])
+                                if s["skill_name"].split()[0].casefold() in title.casefold()), None)
+                calls.append(AIToolCall(name="create_task", arguments={
+                    **({"skill_id":matched["skill_id"]} if matched else {}),
+                    "title": title, "estimated_minutes": duration,
+                    "priority": "HIGH" if "urgent" in title.lower() else "MEDIUM"
+                }))
+            content = "Review the proposed actions and estimates before saving."
+        elif re.search(r"^(complete|finish|mark)\b", text):
+            matches = [t for t in tasks if t["title"].lower() in text]
+            if len(matches) == 1:
+                calls.append(AIToolCall(name="complete_task", arguments={"task_id":matches[0]["id"]}))
+                content = "Review this completion before I record it."
             else:
-                content = (
-                    "All your scheduled tasks are currently clear! To maintain momentum, "
-                    "I suggest creating a focused practice task targeting your core skill roadmap."
-                )
-                tool_calls.append(AIToolCall(
-                    name="create_task",
-                    arguments={
-                        "title": "Solve 3 Graph & Tree Algorithmic Problems",
-                        "description": "Strengthen DSA evidence for technical interview preparation",
-                        "priority": "HIGH",
-                        "estimated_minutes": 60,
-                        "category": "DSA"
-                    }
-                ))
-
-        # Intent 2: Learning / Create task / Study
-        elif any(w in msg_lower for w in ["learn", "create task", "add task", "study"]):
-            topic = "SQL Optimization" if "sql" in msg_lower else "Docker Deployment" if "docker" in msg_lower else "System Architecture"
-            content = (
-                f"I've structured a high-impact learning challenge for **{topic}**. "
-                f"Completing this will add verified project evidence to your Skill Graph."
-            )
-            tool_calls.append(AIToolCall(
-                name="create_task",
-                arguments={
-                    "title": f"Complete hands-on {topic} workshop & implementation",
-                    "description": f"Practical exercise to close verified skill gap in {topic}",
-                    "priority": "HIGH",
-                    "estimated_minutes": 60,
-                    "category": "Learning"
-                }
-            ))
-
-        # Intent 3: Create Goal
-        elif any(w in msg_lower for w in ["create goal", "add goal", "new goal", "target"]):
-            content = "I've structured a target career milestone for your development."
-            tool_calls.append(AIToolCall(
-                name="create_goal",
-                arguments={
-                    "title": "Master Backend Microservices Architecture",
-                    "description": "Demonstrate proficiency in asynchronous processing and distributed patterns",
-                    "category": "Career",
-                    "priority": "HIGH"
-                }
-            ))
-
-        # Intent 4: Productivity / Progress review
-        elif any(w in msg_lower for w in ["productivity", "progress", "performance", "how am i doing", "focus", "accomplish", "done today"]):
-            total = tasks_summary.get("total", 0)
-            completed = tasks_summary.get("completed", 0)
-            rate = tasks_summary.get("rate", 0)
-            focus_m = ctx.get("today_focus_mins", 0)
-            content = (
-                f"📊 **Performance Snapshot:**\n\n"
-                f"- **Task Completion Rate:** {rate}% ({completed}/{total} tasks)\n"
-                f"- **Today's Focus Time:** {focus_m} minutes logged\n\n"
-                f"You have completed {completed} task{'s' if completed != 1 else ''} and logged {focus_m} minutes of focus today. "
-                f"Your execution is steady."
-            )
-
-        # General Coaching & Feedback
+                content = "Please include one exact open task title."
+        elif any(w in text for w in ("progress", "productivity", "accomplish", "performance", "done today")):
+            day, week = ctx.get("today", {}), ctx.get("week", {})
+            advice = ("Try a shorter block with notifications off." if day.get("distraction_minutes",0)>5
+                      else f"Try one {sprint}-minute sprint on your next priority.")
+            content = (f"Today you completed {day.get('completed',0)} of {day.get('planned',0)} tasks "
+                       f"with {ctx.get('today_focus_mins',0)} focused minutes. Your score is {day.get('score',0)}/100, "
+                       f"split equally between completion and focus ratio ({ctx.get('focus_ratio',0)}%). "
+                       f"Your seven-day average on active days is {week.get('average',0)}. {advice}")
+        elif any(w in text for w in ("plan", "schedule", "what should i do", "work on", "prioritize")) and tasks:
+            slots = ctx.get("available_blocks", [])
+            if "tomorrow" in text or "today" in text:
+                from datetime import datetime, timedelta
+                from zoneinfo import ZoneInfo
+                zone = ZoneInfo(ctx["user"]["timezone"])
+                day = datetime.fromisoformat(ctx["now"]).date() + timedelta(days=int("tomorrow" in text))
+                slots = [s for s in slots if datetime.fromisoformat(s["start_at"]).astimezone(zone).date() == day]
+            requested = [t for t in tasks if t["title"].lower() in text]
+            if requested:
+                slots = [s for s in slots if s["task_id"] == requested[0]["id"]]
+            used = set()
+            for slot in slots:
+                if slot["task_id"] in used:
+                    continue
+                used.add(slot["task_id"])
+                calls.append(AIToolCall(name="schedule_task", arguments=slot))
+                if len(calls) == 4 or requested:
+                    break
+            content = ("These blocks fit your work hours and avoid existing bookings. Review each time before adding it."
+                       if calls else "No new block fits the requested window. Check existing bookings or shorten a task.")
+        elif gaps:
+            gap = next((g for g in gaps if g["skill_name"].split()[0].lower() in text), gaps[0])
+            name = gap["skill_name"]
+            content = (f"Your {ctx['role_benchmark']} benchmark is {ctx['readiness']}%. "
+                       f"{name} has a remaining gap of {gap['gap']} points. "
+                       f"Try a {sprint}-minute practice session and record what you learned.")
+            if any(w in text for w in ("learn", "practice", "task", "study", "plan", "work on", "should i do")):
+                calls.append(AIToolCall(name="create_task", arguments={
+                    "title": f"Practice {name} and document one example", "skill_id":gap["skill_id"],
+                    "estimated_minutes":sprint, "category":"Learning"
+                }))
         else:
-            skills_summary = ", ".join([f"{s.get('name', 'Skill')} ({s.get('level', 0)}/100)" for s in skills[:3]]) if skills else "General Software Engineering"
-            content = (
-                f"I'm observing your system state: your tracked skills include **{skills_summary}**, "
-                f"with **{pending_count} pending tasks** today.\n\n"
-                f"How would you like to direct your energy today? I can help you plan time blocks, close specific skill gaps, or schedule focused execution sprints."
-            )
-
-        return AIProviderResponse(content="Demo coach (rule-based) · " + content, tool_calls=tool_calls)
+            content = "I can break down a thought, propose a plan or review your progress."
+        return AIProviderResponse(content="Local coach · " + content, tool_calls=calls)

@@ -17,7 +17,7 @@ export function RoadmapView({ path, onConvertToTask, onCompleteItem }: RoadmapVi
         <div>
           <div className="flex items-center space-x-2 text-brand-400 text-xs font-bold uppercase tracking-wider">
             <BookOpen className="w-4 h-4" />
-            <span>Active Learning Roadmap</span>
+            <span>{path.status === 'COMPLETED' ? 'Completed roadmap' : 'Active learning roadmap'}</span>
           </div>
           <h2 className="text-xl font-bold text-slate-100 mt-1">{path.title}</h2>
         </div>
@@ -30,7 +30,7 @@ export function RoadmapView({ path, onConvertToTask, onCompleteItem }: RoadmapVi
       <div className="space-y-4">
         {path.items.map((item, idx) => {
           const isDone = item.status === 'COMPLETED';
-          const inProgress = item.status === 'IN_PROGRESS';
+          const inProgress = !!item.task_id;
 
           return (
             <div
@@ -98,11 +98,14 @@ export function RoadmapView({ path, onConvertToTask, onCompleteItem }: RoadmapVi
                 {!isDone && inProgress && (
                   <>
                     <button
-                      onClick={() => navigate('/focus')}
+                      onClick={() => navigate('/focus?taskId=' + item.task_id)}
                       className="px-3.5 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl flex items-center space-x-1.5 transition-colors cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>Start Focus</span>
+                    </button>
+                    <button className="text-xs text-brand-300" onClick={()=>navigate('/planner?taskId='+item.task_id)}>
+                      Schedule
                     </button>
                     <button
                       onClick={() => onCompleteItem(item.id)}

@@ -61,7 +61,7 @@ export function SkillDetailModal({ isOpen, skill, onClose }: SkillDetailModalPro
                 <div key={e.id} className="p-3 bg-slate-950/50 border border-slate-800/80 rounded-xl space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-brand-300 uppercase tracking-wide">
-                      {e.source_type} (+{e.strength} pts)
+                      {e.source_type} (weight {e.strength})
                     </span>
                     <span className="text-slate-500">{formatDateTime(e.occurred_at)}</span>
                   </div>

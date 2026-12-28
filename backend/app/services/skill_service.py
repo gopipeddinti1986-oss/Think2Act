@@ -10,6 +10,11 @@ from app.schemas.skill import (
 )
 from app.schemas.evidence import EvidenceCreate, EvidenceResponse
 
+import asyncio
+from app.services.catalog import seed_catalog
+
+_catalog_lock = asyncio.Lock()
+
 DEFAULT_SKILL_SEEDS = [
     {"name": "Python", "category": "Programming", "description": "Core Python programming, OOP, data structures"},
     {"name": "FastAPI", "category": "Backend", "description": "High-performance Python web APIs and dependency injection"},
@@ -28,14 +33,8 @@ class SkillService:
         self.evidence_repo = EvidenceRepository(db)
 
     async def ensure_default_seeds(self):
-        for seed in DEFAULT_SKILL_SEEDS:
-            existing = await self.skill_repo.get_by_name(seed["name"])
-            if not existing:
-                await self.skill_repo.create(
-                    name=seed["name"],
-                    category=seed["category"],
-                    description=seed["description"]
-                )
+        async with _catalog_lock:
+            await seed_catalog(self.db, DEFAULT_SKILL_SEEDS)
 
     async def list_skills(self, category: Optional[str] = None) -> List[SkillResponse]:
         await self.ensure_default_seeds()
@@ -53,9 +52,11 @@ class SkillService:
         await self.ensure_default_seeds()
         user_skills = await self.skill_repo.list_user_skills(user_id)
         
-        if not user_skills:
+        known = {us.skill_id for us in user_skills}
+        missing = [s for s in await self.skill_repo.list_all() if s.id not in known]
+        if missing:
             from app.models.skill import UserSkill
-            for skill in await self.skill_repo.list_all():
+            for skill in missing:
                 self.db.add(UserSkill(user_id=user_id, skill_id=skill.id, level=0, confidence=0))
             await self.db.commit()
             user_skills = await self.skill_repo.list_user_skills(user_id)
@@ -112,6 +113,12 @@ class SkillService:
         if not skill:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found.")
 
+        if data.source_id and data.source_type in {"INTERVIEW", "TASK_EXECUTION", "GITHUB", "CODEFORCES", "LEETCODE"}:
+            prior = await self.evidence_repo.list_by_user_and_skill(user_id, data.skill_id)
+            for entry in prior:
+                if entry.source_type == data.source_type and entry.source_id == data.source_id:
+                    return EvidenceResponse.model_validate(entry)
+
         # 1. Record evidence
         evidence = await self.evidence_repo.create(
             user_id=user_id,
@@ -120,7 +127,7 @@ class SkillService:
             description=data.description,
             strength=data.strength,
             source_id=data.source_id,
-            commit=commit
+            commit=False
         )
 
         # 2. Diminishing-returns evidence scoring engine
@@ -135,7 +142,7 @@ class SkillService:
         total_effective_points = 0.0
         for st, strengths in source_groups.items():
             # Diminishing returns formula: each subsequent evidence item from same source yields 1 / sqrt(i)
-            source_pts = sum(s / math.sqrt(idx + 1) for idx, s in enumerate(strengths))
+            source_pts = sum(s / math.sqrt(idx + 1) for idx, s in enumerate(sorted(strengths, reverse=True)))
             total_effective_points += source_pts
 
         # Diversity multiplier: reward diverse proof (tasks, projects, interviews, certifications)
@@ -166,9 +173,6 @@ class SkillService:
     async def on_task_completed(self, user_id: UUID, task_id: UUID, task_title: str, commit: bool = True):
         task_skills = await self.skill_repo.get_task_skills(task_id)
         for skill in task_skills:
-            existing = await self.evidence_repo.list_by_user_and_skill(user_id, skill.id)
-            if any(e.source_type == "TASK_EXECUTION" and e.source_id == task_id for e in existing):
-                continue
             await self.add_evidence_and_recalculate(
                 user_id=user_id,
                 data=EvidenceCreate(

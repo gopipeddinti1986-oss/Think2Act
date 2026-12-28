@@ -69,6 +69,7 @@ export function SkillGapScanner({ report, onGenerateRoadmap, generatingRoadmap }
                   <span className="text-[10px] text-slate-500 uppercase">Weight: {gap.importance}</span>
                 </div>
                 <p className="text-xs text-slate-400">{gap.recommended_action}</p>
+                <p className="text-xs text-slate-400">Weighted gap {gap.weighted_gap} · Evidence confidence {Math.round(gap.confidence*100)}%</p>
               </div>
 
               <div className="flex items-center space-x-6 shrink-0">

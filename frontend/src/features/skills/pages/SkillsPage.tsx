@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { skillsApi, UserSkill } from '@/services/api/skills';
 import { evidenceApi, CreateEvidenceInput } from '@/services/api/evidence';
+import { ImportEvidence } from '../components/ImportEvidence';
 import { SkillCard } from '../components/SkillCard';
 import { AddEvidenceModal } from '../components/AddEvidenceModal';
 import { SkillDetailModal } from '../components/SkillDetailModal';
@@ -21,7 +22,7 @@ export function SkillsPage() {
   const addEvidenceMutation = useMutation({
     mutationFn: (data: CreateEvidenceInput) => evidenceApi.addManual(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['my_skills'] });
+      for (const key of ['my_skills','skill_gaps','activity','evidence']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
@@ -35,7 +36,7 @@ export function SkillsPage() {
             <span>Evidence-Based Skill Graph</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Proven capabilities derived from real project commits, completed tasks, and verified work.
+            Track practice, completed tasks and self-reported experience.
           </p>
         </div>
 
@@ -64,13 +65,11 @@ export function SkillsPage() {
         </div>
       </div>
 
-      {/* Info Callout: Evidence Philosophy */}
-      <div className="p-4 bg-brand-500/10 border border-brand-500/20 rounded-2xl flex items-start space-x-3 text-xs text-brand-300">
-        <ShieldCheck className="w-5 h-5 shrink-0 text-brand-400 mt-0.5" />
-        <div>
-          <span className="font-bold">Evidence over self-assessment:</span> Skill scores are strictly calculated from verifiable executions, completed tasks, project builds, and credentials. Scores decay over prolonged inactivity and strengthen through real-world work.
-        </div>
-      </div>
+      <ImportEvidence />
+      <p className="text-sm text-slate-400">
+        Scores estimate practice. Repeated evidence of the same type has diminishing weight.
+        Confidence reflects the quantity and variety of evidence, not an independent assessment.
+      </p>
 
       {/* Skills Grid / List */}
       {isLoading ? (

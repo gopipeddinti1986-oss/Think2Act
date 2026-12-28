@@ -4,7 +4,7 @@
 Think2Act strictly enforces database evolution through sequential **Alembic migrations**.
 The application never relies on destructive `Base.metadata.create_all()` or runtime `DROP` statements in production or standard execution.
 
-### Migration Revisions (001 to 012)
+### Migration Revisions (001 to 013)
 - **`001_initial_schema`**: Core entities (`users`, `user_profiles`, `goals`, `tasks`).
 - **`002_milestone2_execution_loop`**: Timeboxing & execution (`planner_entries`, `focus_sessions`, `productivity_metrics`).
 - **`003_milestone3_skills`**: Skill acquisition & evidence (`skills`, `user_skills`, `evidence`, `skill_history`, `task_skills`).
@@ -17,6 +17,8 @@ The application never relies on destructive `Base.metadata.create_all()` or runt
 - **`010_settings_fields`**: User preferences schema additions.
 - **`011_user_availability_and_activity`**: Work availability, notification preferences, and system-wide activity log (`activity_events`).
 - **`012_task_source`**: Task origin tracing (`source` column on `tasks`).
+
+- **`013_learning_tasks`** links learning milestones to tasks with a nullable unique reference. Deleting the task clears the reference.
 
 ---
 

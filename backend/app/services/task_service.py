@@ -139,6 +139,21 @@ class TaskService:
                 PlannerEntry.task_id == task_id, PlannerEntry.user_id == user_id,
                 PlannerEntry.status == "SCHEDULED"
             ).values(status="COMPLETED"))
+            from app.models.learning import LearningPathItem, LearningPath
+            item = await self.db.scalar(select(LearningPathItem).join(LearningPath).where(
+                LearningPath.user_id == user_id, LearningPathItem.task_id == task_id
+            ))
+            if item:
+                item.status, item.progress = "COMPLETED", 100
+                await self.db.flush()
+                remaining = await self.db.scalar(select(LearningPathItem.id).where(
+                    LearningPathItem.learning_path_id == item.learning_path_id,
+                    LearningPathItem.status != "COMPLETED"
+                ))
+                if not remaining:
+                    await self.db.execute(update(LearningPath).where(
+                        LearningPath.id == item.learning_path_id
+                    ).values(status="COMPLETED"))
             # Wire Evidence Graph for linked skills within the same transaction
             from app.services.skill_service import SkillService
             skill_service = SkillService(self.db)

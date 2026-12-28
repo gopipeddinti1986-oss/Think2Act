@@ -8,7 +8,13 @@ import { tasksApi } from '@/services/api/tasks';
 import { apiClient } from '@/services/api/client';
 import { Task } from '@/types';
 
+interface Suggestion {
+  title:string; description?:string; category?:string; estimated_minutes:number; priority:string;
+  goal_id?:string; skill_id?:string;
+}
+
 interface Draft {
+  description?:string; category?:string;
   title:string; priority:string; estimated_minutes:number; goal_id:string; skill:string; due:string;
 }
 
@@ -34,7 +40,27 @@ export function Capture() {
       estimated_minutes:minutes ? Number(minutes[1])*(minutes[2].startsWith('h')?60:1) : settings?.preferred_sprint_minutes || 45,
     };
   }
+  const {data:usage} = useQuery({
+    queryKey:['coach_usage'],
+    queryFn:()=>apiClient<{provider:string}>('/ai/usage'),
+  });
+  const coach = useMutation({
+    mutationFn:()=>apiClient.post<{drafts:Suggestion[];mode:string}>('/ai/breakdown',{message:text}),
+    onSuccess: result => {
+      cache.invalidateQueries({queryKey:['coach_usage']});
+      if(!result.drafts.length) { setError('No valid suggestions returned. Try local generation.'); return; }
+      setError('');
+      setDrafts(result.drafts.map(s=>{
+        const base = draft(s.title);
+        return {...base, description:s.description, category:s.category, priority:s.priority,
+          estimated_minutes:s.estimated_minutes, goal_id:s.goal_id||base.goal_id, skill:s.skill_id||base.skill};
+      }));
+    },
+    onError:()=>setError('Coach unavailable or daily limit reached. Local generation is available.'),
+  });
+
   function generate() {
+    coach.reset();
     const seen = new Set<string>();
     const parts = text.split(/[\n;,]+|[.!?]\s+|\s+(?:and then|then|and)\s+(?=(?:apply|finish|study|prepare|review|update|build|learn|practice|complete|send|call|read|write|test|solve|fix|plan|work|start|create|do|submit|schedule|research|revise|clean|buy|go|make)\b)/i)
       .map(t=>t.trim().replace(/^[-*•]\s*|^(?:and\s+)?(?:i\s+(?:need to|should|want to|must)\s+)?(?:and\s+)?/i,'').replace(/[.!?]$/,'').trim())
@@ -54,23 +80,32 @@ export function Capture() {
     <h1 className="text-2xl font-bold">Saved {save.data.length} {save.data.length===1?'task':'tasks'}</h1>
     {save.data.map(t=><div key={t.id} className="flex justify-between gap-3"><span>{t.title}</span><Link to={'/planner?taskId='+t.id}>Schedule</Link></div>)}
     <div className="flex flex-wrap items-center gap-5"><Link className="primary" to="/planner">Plan my day</Link><Link to="/tasks">All tasks</Link>
-      <button onClick={()=>{save.reset();setText('');setDrafts([]);}}>Capture another</button></div>
+      <button onClick={()=>{save.reset();coach.reset();setText('');setDrafts([]);}}>Capture another</button></div>
   </section>;
   return <section className="execution space-y-6 max-w-4xl mx-auto">
     <h1 className="font-bold text-3xl">What’s on your mind?</h1>
     <div className="panel space-y-4">
-      <textarea rows={4} maxLength={4000} value={text} aria-label="Thought" disabled={!!drafts.length}
+      <textarea rows={4} maxLength={4000} value={text} aria-label="Thought" disabled={!!drafts.length || coach.isPending}
         placeholder="I need to study Python for 30 minutes, finish my project and update my resume."
         onChange={e=>setText(e.target.value)}/>
       <p className="text-sm text-slate-400">Separate actions with commas or new lines. Local rules suggest tasks and estimates. Only approved work is saved.</p>
       {drafts.length ? <button onClick={()=>setDrafts([])}>Edit original thought</button> :
-        <button className="primary" disabled={!text.trim()} onClick={generate}>Generate tasks</button>}
+        <div className="flex gap-4 items-center flex-wrap">
+          <button className="primary" disabled={coach.isPending || !text.trim()} onClick={generate}>Generate tasks</button>
+          <button disabled={coach.isPending || !text.trim() || !usage} onClick={()=>coach.mutate()}>
+            {coach.isPending ? 'Preparing drafts…' : 'Ask coach · '+(usage?.provider || 'loading')}
+          </button>
+          {usage && usage.provider!=='local' && <p className="text-xs text-slate-400">Ask coach shares this thought, recent task titles, goals, availability and progress with {usage.provider}.</p>}
+        </div>}
+      {coach.data && !!drafts.length && <p className="text-xs text-brand-300">Drafts from {coach.data.mode}</p>}
       {error && <p role="alert">{error}</p>}
     </div>
     {!!drafts.length && <form className="space-y-4" onSubmit={e=>{e.preventDefault();save.mutate();}}>
       {drafts.map((d,i)=><fieldset key={i} className="panel space-y-4">
         <div className="flex justify-between"><strong>Task {i+1}</strong><button type="button" onClick={()=>setDrafts(drafts.filter((_,j)=>j!==i))}>Remove</button></div>
         <label>Action<input required maxLength={255} value={d.title} onChange={e=>change(i,{title:e.target.value})}/></label>
+        {d.description !== undefined && <label>Notes<textarea value={d.description} onChange={e=>change(i,{description:e.target.value})}/></label>}
+        {d.category !== undefined && <label>Category<input value={d.category} onChange={e=>change(i,{category:e.target.value})}/></label>}
         {tasks.some(t=>t.status!=='COMPLETED' && t.title.toLowerCase()===d.title.trim().toLowerCase()) && <p className="text-amber-300">An open task already has this title.</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <label>Goal<select value={d.goal_id} onChange={e=>change(i,{goal_id:e.target.value})}><option value="">No goal</option>{goals.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</select></label>

@@ -87,7 +87,7 @@ export function FocusPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['focus_today'] });
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['productivity'] });
       localStorage.removeItem(storageKey);
       queryClient.setQueryData(['focus_active'], null);

@@ -43,7 +43,7 @@ export function DashboardPage() {
   const completeMutation = useMutation({
     mutationFn: (taskId: string) => tasksApi.complete(taskId),
     onSuccess: () => {
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['skills'] });
       queryClient.invalidateQueries({ queryKey: ['productivity'] });
@@ -54,7 +54,7 @@ export function DashboardPage() {
   const createTaskMutation = useMutation({
     mutationFn: (data: any) => tasksApi.create(data),
     onSuccess: () => {
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       setCreateTaskOpen(false);
     },

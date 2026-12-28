@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/services/api/client';
 import { aiApi, AIConversation } from '@/services/api/ai';
 import { AIMessageBubble } from '../components/AIMessageBubble';
 import { AIActionCard } from '../components/AIActionCard';
@@ -15,7 +16,11 @@ export function AIPage() {
     queryFn: () => aiApi.listConversations(),
   });
 
-  const activeConvId = selectedConvId || conversations[0]?.id;
+  const activeConvId = selectedConvId === '' ? undefined : selectedConvId || conversations[0]?.id;
+  const {data:usage} = useQuery({
+    queryKey:['coach_usage'],
+    queryFn:()=>apiClient<{requests:number;limit:number;tokens:number;provider:string;last_mode?:string}>('/ai/usage'),
+  });
 
   const { data: activeConv, isLoading: activeConvLoading } = useQuery({
     queryKey: ['ai_conversation', activeConvId],
@@ -26,6 +31,7 @@ export function AIPage() {
   const chatMutation = useMutation({
     mutationFn: (msg: string) => aiApi.chat(msg, activeConvId),
     onSuccess: (res) => {
+      queryClient.invalidateQueries({queryKey:['coach_usage']});
       setSelectedConvId(res.conversation_id);
       queryClient.invalidateQueries({ queryKey: ['ai_conversations'] });
       queryClient.invalidateQueries({ queryKey: ['ai_conversation', res.conversation_id] });
@@ -41,7 +47,7 @@ export function AIPage() {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       queryClient.invalidateQueries({ queryKey: ['planner'] });
-      for (const key of ['dashboard','reminders','activity','goals']) queryClient.invalidateQueries({queryKey:[key]});
+      for (const key of ['dashboard','reminders','activity','goals','my_skills','skill_gaps','learning_paths','planner']) queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 
@@ -55,14 +61,14 @@ export function AIPage() {
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMessage.trim()) return;
-    await chatMutation.mutateAsync(inputMessage);
+    chatMutation.mutate(inputMessage);
   };
 
   const samplePrompts = [
     'What should I work on today based on my goals?',
     'Why is my productivity score where it is?',
     'Help me create a practice task for my biggest skill gap.',
-    'Plan a 2-hour evening focus block for me.',
+    'Plan my next available focus blocks.',
   ];
 
   return (
@@ -75,13 +81,13 @@ export function AIPage() {
             <span>Think2Act AI Coach</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Grounded operating intelligence reasoning over your goals, tasks, focus history, and skill evidence.
+            Use your goals, focus history and skill gaps to choose your next step.
           </p>
         </div>
 
         <button
           onClick={() => {
-            setSelectedConvId(undefined);
+            setSelectedConvId('');
             setInputMessage('');
           }}
           className="px-4 py-2 bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl flex items-center space-x-2 transition-colors cursor-pointer shrink-0"
@@ -91,7 +97,15 @@ export function AIPage() {
         </button>
       </div>
 
-      {/* Main Chat Grid */}
+      {usage && <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
+        <strong className="text-brand-300">{usage.provider === 'local' ? 'Local rules' : usage.provider}</strong>
+        {' · '}{usage.requests}/{usage.limit} requests today · {usage.tokens} reported tokens
+        {usage.last_mode && <span> · Last response from {usage.last_mode}</span>}
+        {usage.provider !== 'local' && <p className="mt-2 text-xs">Sending shares recent messages, task and goal titles, availability and progress with the configured provider.</p>}
+      </div>}
+      {chatMutation.isError && <p role="alert">Could not send. Check the daily limit or retry.</p>}
+      {(confirmActionMutation.isError || rejectActionMutation.isError) &&
+        <p role="alert">The proposal could not be applied. Check for a schedule conflict or request a new plan.</p>}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[600px]">
         {/* Left: Conversations History (4 cols) */}
         <div className="lg:col-span-4 bg-slate-900/60 border border-slate-800 rounded-3xl p-4 flex flex-col justify-between shadow-sm">
@@ -191,7 +205,7 @@ export function AIPage() {
           <form onSubmit={handleSend} className="pt-4 border-t border-slate-800 flex items-center space-x-3">
             <input
               type="text"
-              value={inputMessage}
+              maxLength={4000} value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               placeholder="Ask for advice, schedule requests, or skill guidance..."
               className="flex-1 px-4 py-3 bg-slate-950 border border-slate-800 rounded-2xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 font-medium"

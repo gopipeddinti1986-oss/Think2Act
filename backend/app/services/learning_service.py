@@ -4,110 +4,22 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.learning_repository import LearningRepository
 from app.repositories.skill_repository import SkillRepository
-from app.repositories.task_repository import TaskRepository
-from app.repositories.evidence_repository import EvidenceRepository
 from app.schemas.learning import (
     RoleResponse, RoleSkillRequirement, SkillGapItem, SkillGapReport,
     LearningResourceResponse, LearningPathResponse, LearningPathItemResponse,
     GenerateRoadmapRequest, ConvertLearningToTaskResponse
 )
 from app.schemas.task import TaskCreate, TaskResponse
-from app.schemas.evidence import EvidenceCreate
 
 class LearningService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.learning_repo = LearningRepository(db)
         self.skill_repo = SkillRepository(db)
-        self.task_repo = TaskRepository(db)
-        self.evidence_repo = EvidenceRepository(db)
 
     async def ensure_defaults(self):
-        # 1. Seed global skills
         from app.services.skill_service import SkillService
         await SkillService(self.db).ensure_default_seeds()
-
-        # 2. Seed Default Role: Backend Software Engineer
-        role = await self.learning_repo.get_role_by_name("Backend Software Engineer")
-        if not role:
-            role = await self.learning_repo.create_role(
-                name="Backend Software Engineer",
-                category="Software Engineering",
-                description="Designs scalable REST APIs, relational database schemas, and containerized backend services."
-            )
-            # Map required skills
-            all_skills = await self.skill_repo.list_all()
-            skill_map = {s.name: s for s in all_skills}
-            
-            reqs = [
-                ("Python", 80.0, "HIGH"),
-                ("FastAPI", 75.0, "HIGH"),
-                ("SQL & PostgreSQL", 75.0, "HIGH"),
-                ("Docker & Containers", 65.0, "HIGH"),
-                ("Data Structures & Algorithms", 70.0, "HIGH"),
-                ("Git & Version Control", 70.0, "MEDIUM"),
-                ("AWS Cloud", 60.0, "MEDIUM"),
-            ]
-            for sname, req_lvl, imp in reqs:
-                if sname in skill_map:
-                    await self.learning_repo.add_role_skill(
-                        role_id=role.id,
-                        skill_id=skill_map[sname].id,
-                        required_level=req_lvl,
-                        importance=imp
-                    )
-
-        # 3. Seed Learning Resources
-        resources = await self.learning_repo.list_resources()
-        if not resources:
-            all_skills = await self.skill_repo.list_all()
-            skill_map = {s.name: s for s in all_skills}
-
-            sample_resources = [
-                {
-                    "title": "Mastering PostgreSQL Queries & Index Optimization",
-                    "provider": "Documentation & Labs",
-                    "url": "https://www.postgresql.org/docs/",
-                    "description": "Deep dive into execution plans, indexing strategies, and transactional consistency.",
-                    "difficulty": "Intermediate",
-                    "skill_name": "SQL & PostgreSQL"
-                },
-                {
-                    "title": "Production Docker & Compose for Python Microservices",
-                    "provider": "Interactive Workshop",
-                    "url": "https://docs.docker.com/compose/",
-                    "description": "Containerizing FastAPI services with health checks and multi-stage Dockerfiles.",
-                    "difficulty": "Intermediate",
-                    "skill_name": "Docker & Containers"
-                },
-                {
-                    "title": "Advanced Tree & Graph Algorithms Mastery",
-                    "provider": "LeetCode & Problem Sets",
-                    "url": "https://leetcode.com/problemset/",
-                    "description": "Graph traversals, BFS/DFS applications, and topological sorting.",
-                    "difficulty": "Advanced",
-                    "skill_name": "Data Structures & Algorithms"
-                },
-                {
-                    "title": "FastAPI Dependency Injection & Background Tasks",
-                    "provider": "FastAPI Official Guide",
-                    "url": "https://fastapi.tiangolo.com/",
-                    "description": "Asynchronous request handling, Pydantic v2 schemas, and security scopes.",
-                    "difficulty": "Intermediate",
-                    "skill_name": "FastAPI"
-                }
-            ]
-
-            for r in sample_resources:
-                new_r = await self.learning_repo.create_resource(
-                    title=r["title"],
-                    provider=r["provider"],
-                    url=r["url"],
-                    description=r["description"],
-                    difficulty=r["difficulty"]
-                )
-                if r["skill_name"] in skill_map:
-                    await self.learning_repo.link_resource_skill(new_r.id, skill_map[r["skill_name"]].id)
 
     async def list_roles(self) -> List[RoleResponse]:
         await self.ensure_defaults()
@@ -138,7 +50,12 @@ class LearningService:
             roles = await self.learning_repo.list_roles()
             if not roles:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No roles defined.")
-            role = roles[0]
+            from app.repositories.user_repository import UserRepository
+            user = await UserRepository(self.db).get_by_id(user_id)
+            target = (user.profile.target_role or "").strip().lower()
+            aliases = {"backend developer": "backend software engineer", "frontend engineer": "frontend developer",
+                       "ml engineer": "machine learning engineer", "full stack engineer": "full stack developer"}
+            role = next((r for r in roles if r.name.lower() == aliases.get(target, target)), roles[0])
         else:
             role = await self.learning_repo.get_role_by_id(role_id)
             if not role:
@@ -180,7 +97,9 @@ class LearningService:
                 severity = "MINOR"
                 rec_action = "Requirement satisfied. Maintain active practice."
 
+            confidence = next((float(s.confidence) for s in user_skills if s.skill_id == rs.skill_id), 0)
             gaps.append(SkillGapItem(
+                confidence=confidence, weighted_gap=round(weight * gap, 1),
                 skill_id=rs.skill_id,
                 skill_name=skill.name if skill else "Skill",
                 category=skill.category if skill else "General",
@@ -194,7 +113,7 @@ class LearningService:
 
         # Sort gaps by severity/gap
         severity_order = {"CRITICAL": 4, "IMPORTANT": 3, "MODERATE": 2, "MINOR": 1}
-        gaps.sort(key=lambda g: (severity_order.get(g.severity, 0), g.gap), reverse=True)
+        gaps.sort(key=lambda g: (-g.weighted_gap, -severity_order[g.severity], g.skill_name))
 
         overall_readiness = round((earned_weight / total_weight * 100), 1) if total_weight > 0 else 0.0
 
@@ -219,7 +138,7 @@ class LearningService:
             items_resp = [
                 LearningPathItemResponse(
                     id=item.id,
-                    learning_path_id=item.learning_path_id,
+                    learning_path_id=item.learning_path_id, task_id=item.task_id,
                     skill_id=item.skill_id,
                     skill_name=item.skill.name if item.skill else "Skill",
                     title=item.title,
@@ -249,7 +168,12 @@ class LearningService:
     ) -> LearningPathResponse:
         gap_report = await self.compute_skill_gaps(user_id, data.role_id)
         
-        path_title = data.title or f"{gap_report.role_name} Accelerated Roadmap"
+        from app.services.task_service import TaskService
+        from app.services.catalog import PRACTICE
+        await TaskService(self.db).validate_goal(user_id, data.goal_id)
+        if not gap_report.total_gaps:
+            raise HTTPException(409, "All requirements for this role are met.")
+        path_title = data.title or f"{gap_report.role_name} practice plan"
         path = await self.learning_repo.create_path(
             user_id=user_id,
             title=path_title,
@@ -258,7 +182,6 @@ class LearningService:
         )
 
         resources = await self.learning_repo.list_resources()
-        resource_map = {r.title: r for r in resources}
 
         seq = 1
         for gap in gap_report.gaps:
@@ -272,31 +195,28 @@ class LearningService:
                     matched_res = r
                     break
 
-            # Create step 1: Practice & Implementation
-            await self.learning_repo.add_path_item(
-                learning_path_id=path.id,
-                skill_id=gap.skill_id,
-                title=f"Master {gap.skill_name}: Core Concepts & Drills",
-                sequence_number=seq,
-                resource_id=matched_res.id if matched_res else None
-            )
-            seq += 1
+            drill, project, _ = PRACTICE.get(gap.skill_name, (
+                f"Practice the fundamentals of {gap.skill_name}",
+                f"a small project demonstrating {gap.skill_name}", None
+            ))
+            # Skip introductory work when the measured gap is small.
+            steps = [f"Build {project}"]
+            if gap.gap >= 20 or gap.confidence < 0.4:
+                steps.insert(0, drill)
+            for index, title in enumerate(steps):
+                await self.learning_repo.add_path_item(
+                    learning_path_id=path.id, skill_id=gap.skill_id, title=title,
+                    sequence_number=seq,
+                    resource_id=matched_res.id if matched_res and index == 0 else None
+                )
+                seq += 1
 
-            # Create step 2: Real Project Application
-            await self.learning_repo.add_path_item(
-                learning_path_id=path.id,
-                skill_id=gap.skill_id,
-                title=f"Build and ship a mini-project featuring {gap.skill_name}",
-                sequence_number=seq,
-                resource_id=None
-            )
-            seq += 1
-
+        await self.db.commit()
         full_path = await self.learning_repo.get_path_by_id(path.id, user_id)
         items_resp = [
             LearningPathItemResponse(
                 id=item.id,
-                learning_path_id=item.learning_path_id,
+                learning_path_id=item.learning_path_id, task_id=item.task_id,
                 skill_id=item.skill_id,
                 skill_name=item.skill.name if item.skill else "Skill",
                 title=item.title,
@@ -318,13 +238,21 @@ class LearningService:
             items=items_resp
         )
 
-    async def convert_item_to_task(self, item_id: UUID, user_id: UUID) -> ConvertLearningToTaskResponse:
+    async def convert_item_to_task(self, item_id: UUID, user_id: UUID, *, commit=True) -> ConvertLearningToTaskResponse:
         item = await self.learning_repo.get_path_item_by_id(item_id)
         if not item or item.learning_path.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Learning item not found.")
 
-        # Create Task in execution system
-        task = await self.task_repo.create(
+        from app.services.task_service import TaskService
+        from app.repositories.user_repository import UserRepository
+        service = TaskService(self.db)
+        if item.status == "COMPLETED":
+            raise HTTPException(409, "Milestone already completed.")
+        if item.task_id:
+            return ConvertLearningToTaskResponse(task=await service.get_task(item.task_id, user_id),
+                                                 message="Already linked to this task.")
+        profile = (await UserRepository(self.db).get_by_id(user_id)).profile
+        task = await service.create_task(
             user_id=user_id,
             data=TaskCreate(
                 title=item.title,
@@ -332,18 +260,17 @@ class LearningService:
                 goal_id=item.learning_path.goal_id,
                 category="Learning",
                 priority="HIGH",
-                estimated_minutes=60,
-                status="TODO"
-            )
+                estimated_minutes=profile.preferred_sprint_minutes,
+                source="LEARNING", skill_ids=[item.skill_id]
+            ), commit=False
         )
-
-        # Associate Task to Skill
-        await self.skill_repo.assign_task_skills(task.id, [item.skill_id])
-
-        # Mark learning item as in-progress
+        item.task_id = task.id
         item.status = "IN_PROGRESS"
-        item.progress = 25.0
-        await self.db.commit()
+        item.progress = 0.0
+        if commit:
+            await self.db.commit()
+        else:
+            await self.db.flush()
 
         return ConvertLearningToTaskResponse(
             task=TaskResponse.model_validate(task),
@@ -355,27 +282,16 @@ class LearningService:
         if not item or item.learning_path.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Learning item not found.")
 
-        item.status = "COMPLETED"
-        item.progress = 100.0
-        await self.db.commit()
-
-        # Generate Evidence & Boost Skill
-        from app.services.skill_service import SkillService
-        skill_service = SkillService(self.db)
-        await skill_service.add_evidence_and_recalculate(
-            user_id=user_id,
-            data=EvidenceCreate(
-                skill_id=item.skill_id,
-                source_type="PROJECT",
-                strength=20.0,
-                description=f"Completed Learning Roadmap milestone: {item.title}"
-            )
-        )
+        if item.status != "COMPLETED":
+            from app.services.task_service import TaskService
+            if not item.task_id:
+                await self.convert_item_to_task(item_id, user_id, commit=False)
+            await TaskService(self.db).complete_task(item.task_id, user_id)
 
         await self.db.refresh(item, ["skill", "resource"])
         return LearningPathItemResponse(
             id=item.id,
-            learning_path_id=item.learning_path_id,
+            learning_path_id=item.learning_path_id, task_id=item.task_id,
             skill_id=item.skill_id,
             skill_name=item.skill.name if item.skill else "Skill",
             title=item.title,

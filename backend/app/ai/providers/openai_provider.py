@@ -31,7 +31,7 @@ class OpenAICompatibleProvider(BaseAIProvider):
         payload: Dict[str, Any] = {
             "model": self.model,
             "messages": chat_messages,
-            "temperature": 0.3
+            "temperature": 0.3, "max_tokens": 1200
         }
 
         if tools:
@@ -56,7 +56,7 @@ class OpenAICompatibleProvider(BaseAIProvider):
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
                 if resp.status_code != 200:
-                    logger.warning(f"OpenAI compatible API returned {resp.status_code}: {resp.text}, falling back.")
+                    logger.warning(f"OpenAI compatible API returned {resp.status_code}, falling back.")
                     return await self.fallback.generate_response(system_prompt, messages, tools, context)
 
                 data = resp.json()
@@ -81,5 +81,5 @@ class OpenAICompatibleProvider(BaseAIProvider):
                     raw_response=data
                 )
         except Exception as exc:
-            logger.warning(f"Error calling OpenAI compatible endpoint ({exc}), falling back to mock provider.")
+            logger.warning(f"Error calling OpenAI compatible endpoint , falling back to local coach.")
             return await self.fallback.generate_response(system_prompt, messages, tools, context)

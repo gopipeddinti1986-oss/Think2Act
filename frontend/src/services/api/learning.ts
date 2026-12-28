@@ -23,6 +23,8 @@ export interface SkillGapItem {
   current_level: number;
   required_level: number;
   gap: number;
+  confidence: number;
+  weighted_gap: number;
   importance: string;
   severity: 'CRITICAL' | 'IMPORTANT' | 'MODERATE' | 'MINOR';
   recommended_action: string;
@@ -49,6 +51,7 @@ export interface LearningResource {
 export interface LearningPathItem {
   id: string;
   learning_path_id: string;
+  task_id?: string;
   skill_id: string;
   skill_name?: string;
   title: string;

@@ -46,6 +46,10 @@ services:
       - REFRESH_TOKEN_EXPIRE_DAYS=7
       - REDIS_URL=redis://redis:6379/0
       - ENVIRONMENT=development
+      - AI_PROVIDER=${AI_PROVIDER:-mock}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - AI_DAILY_LIMIT=${AI_DAILY_LIMIT:-50}
     ports:
       - "8000:8000"
     depends_on:

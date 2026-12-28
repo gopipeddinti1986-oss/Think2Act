@@ -76,6 +76,7 @@ class LearningPathItem(Base):
     __tablename__ = "learning_path_items"
 
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    task_id = Column(Uuid, ForeignKey("tasks.id", ondelete="SET NULL"), unique=True, nullable=True)
     learning_path_id = Column(Uuid, ForeignKey("learning_paths.id", ondelete="CASCADE"), nullable=False, index=True)
     skill_id = Column(Uuid, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False, index=True)
     resource_id = Column(Uuid, ForeignKey("learning_resources.id", ondelete="SET NULL"), nullable=True)

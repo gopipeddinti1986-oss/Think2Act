@@ -122,8 +122,7 @@ class LearningRepository:
             status="ACTIVE"
         )
         self.db.add(path)
-        await self.db.commit()
-        await self.db.refresh(path)
+        await self.db.flush()
         return path
 
     async def add_path_item(
@@ -144,8 +143,7 @@ class LearningRepository:
             progress=0.0
         )
         self.db.add(item)
-        await self.db.commit()
-        await self.db.refresh(item)
+        await self.db.flush()
         return item
 
     async def get_path_item_by_id(self, item_id: UUID) -> Optional[LearningPathItem]:
@@ -157,6 +155,7 @@ class LearningRepository:
                 selectinload(LearningPathItem.resource),
             )
             .where(LearningPathItem.id == item_id)
+            .with_for_update()
         )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()

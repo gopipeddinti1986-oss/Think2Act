@@ -39,3 +39,13 @@
 - `POST /planner/auto-schedule?schedule_date=2030-01-15` previews the selected workday. `POST /planner/confirm` accepts the returned suggestions as `confirmed_slots`.
 - `GET /focus/active` returns the running session or null. `POST /focus/sessions/{id}/finish` saves durations and optionally completes the linked task.
 - `GET /progress/productivity?days=30` returns daily scores, focus totals, estimation accuracy and peak focus time.
+
+
+## Coach and skills under `/api/v1`
+
+- `GET /ai/usage` reports the configured mode, last response mode, daily request limit and token usage when available.
+- `POST /ai/breakdown` accepts a message and returns editable drafts. Submit approved drafts through `POST /thoughts`.
+- `POST /ai/chat` accepts a message and optional conversation ID. Resolve each pending action once with `POST /ai/actions/{id}/confirm` or `POST /ai/actions/{id}/reject`.
+- `GET /roles` and `GET /skills/gaps?role_id=...` return role benchmarks, weighted gaps and confidence. With no role ID the profile target is matched first. The default benchmark is backend software engineering.
+- `POST /learning/paths/generate` accepts optional role and goal IDs. Convert a milestone with `POST /learning/items/{id}/convert-to-task`. Completing the task or calling `POST /learning/items/{id}/complete` updates the same work and evidence.
+- `POST /imports/preview` accepts platform and handle. GitHub uses up to 50 recently pushed public repositories. Codeforces examines the last 100 submissions. For LeetCode supply handle `self` and newline-separated public problem URLs in `links`. To import, repeat the body with the selected keys in `selected` at `POST /imports/apply`. Remote results are checked again before saving.

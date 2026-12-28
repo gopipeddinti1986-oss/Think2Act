@@ -8,9 +8,9 @@ from app.ai.providers.mock_provider import MockAIProvider
 logger = logging.getLogger(__name__)
 
 class GeminiProvider(BaseAIProvider):
-    def __init__(self, api_key: str, model: str = "gemini-1.5-flash"):
+    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
         self.api_key = api_key
-        self.model = model or "gemini-1.5-flash"
+        self.model = model or "gemini-2.5-flash"
         self.fallback = MockAIProvider()
 
     async def generate_response(
@@ -23,7 +23,7 @@ class GeminiProvider(BaseAIProvider):
         if not self.api_key:
             return await self.fallback.generate_response(system_prompt, messages, tools, context)
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
 
         # Convert chat messages to Gemini contents format
         contents = []
@@ -58,9 +58,9 @@ class GeminiProvider(BaseAIProvider):
 
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(url, json=payload)
+                resp = await client.post(url, headers={"x-goog-api-key":self.api_key}, json=payload)
                 if resp.status_code != 200:
-                    logger.warning(f"Gemini API returned status {resp.status_code}: {resp.text}, falling back to mock.")
+                    logger.warning(f"Gemini API returned status {resp.status_code}, falling back to local coach.")
                     return await self.fallback.generate_response(system_prompt, messages, tools, context)
 
                 data = resp.json()
@@ -88,5 +88,5 @@ class GeminiProvider(BaseAIProvider):
                     raw_response=data
                 )
         except Exception as exc:
-            logger.warning(f"Failed to communicate with Gemini API ({exc}), falling back to mock provider.")
+            logger.warning(f"Failed to communicate with Gemini API , falling back to local coach.")
             return await self.fallback.generate_response(system_prompt, messages, tools, context)

@@ -10,7 +10,7 @@ def get_ai_provider() -> BaseAIProvider:
     model = settings.AI_MODEL or ""
 
     if provider == "gemini" and api_key:
-        return GeminiProvider(api_key=api_key, model=model or "gemini-1.5-flash")
+        return GeminiProvider(api_key=api_key, model=model or "gemini-2.5-flash")
     elif provider == "groq" and api_key:
         return OpenAICompatibleProvider(
             api_key=api_key,

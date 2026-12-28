@@ -31,27 +31,20 @@ class AIService:
         return AIConversationResponse.model_validate(conv)
 
     async def chat(self, user_id: UUID, data: ChatRequest) -> ChatResponse:
-        # 1. Get or create conversation
-        history: List[Dict[str, str]] = []
+        history = []
+        conv = None
         if data.conversation_id:
             conv = await self.ai_repo.get_conversation(data.conversation_id, user_id)
             if not conv:
-                conv = await self.ai_repo.create_conversation(user_id, title=data.message[:30])
-            else:
-                history = [{"role": m.role, "content": m.content} for m in getattr(conv, "messages", [])]
-        else:
-            conv = await self.ai_repo.create_conversation(user_id, title=data.message[:30])
-
-        # 2. Record User Message
-        await self.ai_repo.add_message(conv.id, role="user", content=data.message)
-
-        # 3. Run AI Orchestrator Reasoning
+                raise HTTPException(404, "Conversation not found.")
+            history = [{"role":m.role, "content":m.content} for m in conv.messages[-6:]]
         result = await self.orchestrator.process_user_message(user_id, data.message, history=history)
-
-        # 4. Record Assistant Message
+        if not conv:
+            conv = await self.ai_repo.create_conversation(user_id, title=data.message[:60])
+        conv.updated_at = datetime.now(timezone.utc)
+        await self.ai_repo.add_message(conv.id, role="user", content=data.message)
         assistant_msg = await self.ai_repo.add_message(conv.id, role="assistant", content=result["response_text"])
 
-        # 5. Record Proposed Actions as PENDING
         saved_actions: List[AIActionResponse] = []
         for prop in result["proposed_actions"]:
             action = await self.ai_repo.create_action(
@@ -65,6 +58,7 @@ class AIService:
             )
             saved_actions.append(AIActionResponse.model_validate(action))
 
+        await self.db.commit()
         return ChatResponse(
             conversation_id=conv.id,
             message=AIMessageResponse.model_validate(assistant_msg),
@@ -78,6 +72,7 @@ class AIService:
         if action.status != "PENDING":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Action is already {action.status}.")
 
+        await self.ai_repo.claim(action_id, user_id)
         payload = action.payload or {}
 
         # Execute based on action_type
@@ -90,16 +85,21 @@ class AIService:
                     priority=payload.get("priority", "MEDIUM"),
                     estimated_minutes=payload.get("estimated_minutes", 45),
                     category=payload.get("category", "General"),
+                    goal_id=payload.get("goal_id"),
+                    skill_ids=[payload["skill_id"]] if payload.get("skill_id") else [],
                     status="TODO", source="AI"
                 ), commit=False
             )
 
         elif action.action_type == "SCHEDULE_TASK":
+            start = datetime.fromisoformat(payload["start_at"])
+            if start.tzinfo is None or start <= datetime.now(timezone.utc):
+                raise HTTPException(409, "This time block has expired. Request a new schedule.")
             await PlannerService(self.db).create_entry(
                 user_id=user_id,
                 data=PlannerEntryCreate(
                     task_id=UUID(payload["task_id"]),
-                    start_at=datetime.fromisoformat(payload["start_at"]),
+                    start_at=start,
                     end_at=datetime.fromisoformat(payload["end_at"]),
                     status="SCHEDULED",
                     source="AI_COACH"
@@ -124,6 +124,7 @@ class AIService:
         action = await self.ai_repo.get_action(action_id, user_id)
         if not action:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="AI Action proposal not found.")
+        await self.ai_repo.claim(action_id, user_id)
         action.status = "REJECTED"
         await self.db.commit()
         await self.db.refresh(action)

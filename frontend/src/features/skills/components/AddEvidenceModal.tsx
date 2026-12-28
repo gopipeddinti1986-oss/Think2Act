@@ -65,7 +65,6 @@ export function AddEvidenceModal({ isOpen, skill, onClose, onSubmit }: AddEviden
               <option value="PROJECT">Real Project Implementation</option>
               <option value="PROBLEM_SOLVING">DSA / Contest Problem Solved</option>
               <option value="CERTIFICATE">Course / Credential Completion</option>
-              <option value="TASK_EXECUTION">Executed Task Work</option>
               <option value="MANUAL">Workplace / Professional Experience</option>
             </select>
           </div>

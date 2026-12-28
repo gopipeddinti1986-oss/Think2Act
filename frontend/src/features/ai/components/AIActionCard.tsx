@@ -60,13 +60,16 @@ export function AIActionCard({ action, onConfirm, onReject }: AIActionCardProps)
               <div className="text-slate-300 font-medium pt-0.5">
                 {action.payload.title && <p className="text-sm font-semibold text-slate-100">{action.payload.title}</p>}
                 {action.payload.task_title && <p className="text-sm font-semibold text-slate-100">{action.payload.task_title}</p>}
+                {action.payload.estimated_minutes && <p>{action.payload.estimated_minutes} min · {action.payload.priority} · {action.payload.category}</p>}
+                {action.payload.skill_name && <p>Skill · {action.payload.skill_name}</p>}
+                {action.payload.goal_title && <p>Goal · {action.payload.goal_title}</p>}
                 {action.payload.start_at && (
                   <p className="text-slate-400 text-[11px] mt-0.5">
-                    Slot: {new Date(action.payload.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — {new Date(action.payload.end_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(action.payload.start_at).toLocaleDateString()} · {new Date(action.payload.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — {new Date(action.payload.end_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </p>
                 )}
                 {action.payload.description && (
-                  <p className="text-slate-400 text-[11px] mt-0.5 line-clamp-2">{action.payload.description}</p>
+                  <p className="text-slate-400 text-[11px] mt-0.5 break-words">{action.payload.description}</p>
                 )}
               </div>
             )}

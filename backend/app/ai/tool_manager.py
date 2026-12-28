@@ -1,46 +1,52 @@
-from typing import Dict, Any, List
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.ai.tools.base import BaseTool, ToolResult
-from app.ai.tools.task_tools import CreateTaskTool
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.ai.tools.task_tools import CompleteTaskTool, CreateTaskTool
 from app.ai.tools.planner_tools import ScheduleTaskTool
 
+
+class Draft(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=2000)
+    category: str = Field(default="General", max_length=100)
+    priority: Literal["HIGH","LOW","MEDIUM","URGENT"] = "MEDIUM"
+    estimated_minutes: int = Field(default=45, ge=1, le=1440)
+    skill_id: UUID | None = None
+    goal_id: UUID | None = None
+
+
 class ToolManager:
-    def __init__(self, db: AsyncSession):
-        self.db = db
-        self._tools: Dict[str, BaseTool] = {}
-        self._register_default_tools()
+    def get_tool_definitions(self):
+        return [tool.definition() for tool in (CreateTaskTool, ScheduleTaskTool, CompleteTaskTool)]
 
-    def _register_default_tools(self):
-        create_task_tool = CreateTaskTool(self.db)
-        schedule_task_tool = ScheduleTaskTool(self.db)
-
-        self._tools[create_task_tool.name] = create_task_tool
-        self._tools[schedule_task_tool.name] = schedule_task_tool
-
-    def get_tool_definitions(self) -> List[Dict[str, Any]]:
-        return [
-            {
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": tool.parameters
-            }
-            for tool in self._tools.values()
-        ]
-
-    async def execute_tool(
-        self,
-        tool_name: str,
-        user_id: UUID,
-        params: Dict[str, Any],
-        confirmed: bool = False
-    ) -> ToolResult:
-        tool = self._tools.get(tool_name)
-        if not tool:
-            return ToolResult(
-                success=False,
-                action_type="UNKNOWN",
-                payload={},
-                message=f"Tool '{tool_name}' is not registered."
-            )
-        return await tool.execute(user_id=user_id, params=params, confirmed=confirmed)
+    def proposal(self, call, context, breakdown):
+        if call.name == "create_task":
+            payload = Draft.model_validate(call.arguments).model_dump(mode="json", exclude_none=True)
+            skills = {g["skill_id"]:g["skill_name"] for g in context["skill_gaps"]}
+            skills.update({s["id"]:s["name"] for s in context["skills"]})
+            goals = {g["id"]:g["title"] for g in context["active_goals"]}
+            if "skill_id" in payload:
+                payload["skill_name"] = skills[payload["skill_id"]]
+            if "goal_id" in payload:
+                payload["goal_title"] = goals[payload["goal_id"]]
+            return dict(action_type="CREATE_TASK", target_type="TASK", payload=payload)
+        if breakdown:
+            return None
+        tid = str(UUID(str(call.arguments["task_id"])))
+        if call.name == "complete_task":
+            task = next(t for t in context["recent_tasks"] if t["id"] == tid)
+            return dict(action_type="COMPLETE_TASK", target_type="TASK", target_id=UUID(tid),
+                        payload={"task_title": task["title"], "task_id":tid})
+        if call.name == "schedule_task":
+            # Trust the planner's dates and durations, never an invented slot.
+            slot = next(s for s in context["available_blocks"] if s["task_id"] == tid and all(
+                datetime.fromisoformat(s[key]) == datetime.fromisoformat(call.arguments[key])
+                for key in ("start_at", "end_at")
+            ))
+            return dict(action_type="SCHEDULE_TASK", target_type="PLANNER", target_id=UUID(tid),
+                        payload=slot)
+        return None

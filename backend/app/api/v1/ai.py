@@ -29,6 +29,20 @@ async def get_conversation(
     service = AIService(db)
     return await service.get_conversation(conversation_id, current_user.id)
 
+@router.get("/usage")
+async def usage(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await AIService(db).orchestrator.usage(current_user.id)
+
+
+@router.post("/breakdown")
+async def breakdown(data: ChatRequest, current_user: User = Depends(get_current_user),
+                    db: AsyncSession = Depends(get_db)):
+    result = await AIService(db).orchestrator.process_user_message(
+        current_user.id, data.message, breakdown=True
+    )
+    return {"drafts":[p["payload"] for p in result["proposed_actions"]], "mode":result["mode"]}
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     data: ChatRequest,
