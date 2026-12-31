@@ -1,0 +1,33 @@
+name: Think2Act scheduled updates
+on:
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/reminders.yml']
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: think2act-updates
+  cancel-in-progress: false
+
+jobs:
+  updates:
+    if: github.repository_id == '1354181082' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run opt-in scheduled updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://think2-act.vercel.app/api/v1/scheduled'
+          token=$(curl --fail --silent --show-error --max-time 15 \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --get --data-urlencode "audience=$endpoint" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$token"
+          curl --fail --silent --show-error --max-time 245 -X POST \
+            -H "Authorization: Bearer $token" "$endpoint" | jq -e '.status == "complete"'
