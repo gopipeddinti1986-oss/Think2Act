@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker
 )
 
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.engine import make_url
 
@@ -38,6 +39,7 @@ engine = create_async_engine(
     database_url,
     echo=False,
     future=True,
+    **({"poolclass": NullPool} if settings.VERCEL_ENV else {}),
     connect_args=connect_args
 )
 

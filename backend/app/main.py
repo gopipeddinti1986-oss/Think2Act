@@ -55,6 +55,7 @@ async def live():
     return {"status": "ok"}
 
 
+@app.get("/api/v1/health/ready")
 @app.get("/health/ready")
 async def ready(db=Depends(get_db)):
     try:

@@ -3,6 +3,7 @@ from typing import List, Optional
 from pydantic import model_validator
 
 class Settings(BaseSettings):
+    VERCEL_ENV: str = ""
     APP_ORIGIN: str = "http://localhost:5173"
     CONNECTION_KEY: str = ""
     GOOGLE_CLIENT_ID: str = ""
@@ -36,6 +37,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def sync_secrets(self) -> "Settings":
+        self.DATABASE_URL = self.DATABASE_URL.strip()
+        for prefix in ("postgres://", "postgresql://"):
+            if self.DATABASE_URL.startswith(prefix):
+                self.DATABASE_URL = "postgresql+asyncpg://" + self.DATABASE_URL[len(prefix):]
+        if self.VERCEL_ENV == "production":
+            self.ENVIRONMENT = "production"
         if self.SECRET_KEY and self.JWT_SECRET == "think2act_dev_secret_key_2026_local_only":
             self.JWT_SECRET = self.SECRET_KEY
         if self.ENVIRONMENT == "production" and self.JWT_SECRET == "think2act_dev_secret_key_2026_local_only":
@@ -47,7 +54,7 @@ class Settings(BaseSettings):
                 raise ValueError("Set APP_ORIGIN to the public HTTPS origin without a trailing slash")
             if len(self.JWT_SECRET) < 32 or not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
                 raise ValueError("Production requires PostgreSQL and a strong JWT secret of at least 32 characters")
-            if not all([self.SMTP_HOST, self.SMTP_FROM, self.SMTP_USER, self.SMTP_PASSWORD]):
+            if (self.VERCEL_ENV != "production" or self.SMTP_HOST) and not all([self.SMTP_HOST, self.SMTP_FROM, self.SMTP_USER, self.SMTP_PASSWORD]):
                 raise ValueError("Production requires SMTP delivery")
             self.BACKEND_CORS_ORIGINS = [self.APP_ORIGIN]
         return self
