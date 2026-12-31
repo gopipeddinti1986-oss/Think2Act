@@ -42,6 +42,8 @@ class Settings(BaseSettings):
             if self.DATABASE_URL.startswith(prefix):
                 self.DATABASE_URL = "postgresql+asyncpg://" + self.DATABASE_URL[len(prefix):]
         if self.VERCEL_ENV == "production":
+            if not self.SMTP_HOST and self.SMTP_USER and self.SMTP_PASSWORD and self.SMTP_FROM:
+                self.SMTP_HOST = "smtp-relay.brevo.com"
             self.ENVIRONMENT = "production"
         if self.SECRET_KEY and self.JWT_SECRET == "think2act_dev_secret_key_2026_local_only":
             self.JWT_SECRET = self.SECRET_KEY

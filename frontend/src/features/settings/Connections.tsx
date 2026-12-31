@@ -100,6 +100,9 @@ export function Connections() {
       applicationServerKey: providers.push_key,
     });
     await api.post('/connections/push', sub.toJSON());
+    await worker.showNotification('Think2Act', {
+      body: 'Browser notifications enabled. Choose your scheduled updates in Settings.',
+    });
   }
   return (
     <div className="execution career">
@@ -175,13 +178,18 @@ export function Connections() {
         </form>
       )}
       {data?.links.push ? (
-        <button onClick={() => run(() => api.delete('/connections/push'))}>Disable browser push</button>
+        <button disabled={action.isPending} onClick={() => run(async () => {
+          await api.delete('/connections/push');
+          const registration = await navigator.serviceWorker?.getRegistration();
+          const subscription = await registration?.pushManager?.getSubscription();
+          await subscription?.unsubscribe();
+        })}>Disable browser push</button>
       ) : providers?.push_key ? (
-        <button onClick={() => run(push)}>Enable browser push</button>
+        <button disabled={action.isPending} onClick={() => run(push)}>Enable browser push</button>
       ) : (
         <small>Browser push requires server keys.</small>
       )}
-      <small>Delivery requires a configured background worker and an enabled channel.</small>
+      <small>Select updates and save, then enable a delivery channel. Scheduled reminders can be delayed.</small>
       {(error || action.error) && <p role="alert">{(error || action.error)?.message}</p>}
       {action.isSuccess && <p role="status">Updated</p>}
     </div>

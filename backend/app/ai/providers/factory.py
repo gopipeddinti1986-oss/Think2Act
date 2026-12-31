@@ -15,7 +15,7 @@ def get_ai_provider() -> BaseAIProvider:
         return OpenAICompatibleProvider(
             api_key=api_key,
             base_url="https://api.groq.com/openai/v1",
-            model=model or "llama-3.3-70b-versatile"
+            model=model or "openai/gpt-oss-20b"
         )
     elif provider == "openai" and api_key:
         return OpenAICompatibleProvider(

@@ -24,6 +24,8 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_headers=["*"],
     )
 
+from app.scheduler import router as scheduler_router
+app.include_router(scheduler_router, prefix=settings.API_V1_STR)
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # NOTE: Base.metadata.create_all(bind=engine) is explicitly removed.

@@ -87,10 +87,16 @@ async def run_user(db, user, now):
     await db.commit()
 
 
-async def main():
+async def process_accounts():
+    failed = False
     async with AsyncSessionLocal() as db:
         ids = list(await db.scalars(select(User.id).join(UserProfile).where(User.is_active.is_(True),
-                                                                           (UserProfile.automation.is_not(None) | UserProfile.job_preferences.is_not(None)))))
+                                                                           (UserProfile.automation["sync"].as_boolean().is_(True)
+                                                                            | UserProfile.automation["daily"].as_boolean().is_(True)
+                                                                            | UserProfile.automation["weekly"].as_boolean().is_(True)
+                                                                            | UserProfile.automation["followups"].as_boolean().is_(True)
+                                                                            | UserProfile.automation["deadlines"].as_boolean().is_(True)
+                                                                            | UserProfile.job_preferences["discover"].as_boolean().is_(True)))))
     for key in ids:
         async with AsyncSessionLocal() as db:
             try:
@@ -98,8 +104,17 @@ async def main():
                 if user and user.is_active:
                     await run_user(db, user, datetime.now(timezone.utc))
             except Exception:
+                failed = True
                 logging.error("Scheduled account processing failed")
-    await engine.dispose()
+    return failed
+
+
+async def main():
+    try:
+        if await process_accounts():
+            raise SystemExit(1)
+    finally:
+        await engine.dispose()
 
 
 if __name__ == "__main__":
