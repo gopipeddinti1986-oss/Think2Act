@@ -7,6 +7,40 @@ from sqlalchemy import inspect, text, create_engine
 from sqlalchemy.engine import make_url
 
 
+def legacy_revision(conn, names):
+    """Accept only exact column matches for known unversioned Think2Act installations."""
+    from app.models import Base
+    expected = {t.name:set(t.columns.keys()) for t in Base.metadata.sorted_tables}
+    found = names.intersection(expected)
+    print("Think2Act schema coverage",len(found),"of",len(expected),"tables")
+    if found != set(expected):
+        return None
+    inspector = inspect(conn)
+    actual = {name:{c["name"] for c in inspector.get_columns(name)} for name in found}
+    if conn.dialect.name == "postgresql":
+        from sqlalchemy import Uuid
+        if any(not isinstance(c["type"], Uuid) for name in found
+               for c in inspector.get_columns(name) if c["name"] == "id"):
+            return None
+    revisions = [
+        ("018_career", {"user_profiles":["job_preferences"],"resumes":["job_id"],"interview_sessions":["job_id"]}),
+        ("017_connections", {"users":["connection_vault","google_subject"],"user_profiles":["automation"]}),
+        ("016_coaching", {"user_profiles":["coach"]}),
+        ("015_execution", {"tasks":["parent_id","recurrence","milestone"],"decisions":["chosen_option_id","outcome","review_date"]}),
+        ("014_career_accounts", {"users":["session_version","reset_digest","reset_until"],"job_postings":["user_id","source_url"],"job_applications":["follow_up_at"]}),
+        ("013_learning_tasks", {"learning_path_items":["task_id"]}),
+        ("012_task_source", {"tasks":["source"]}),
+        ("011_user_availability_and_activity", {}),
+    ]
+    for revision, changes in revisions:
+        if actual == expected:
+            return revision
+        for table, columns in changes.items():
+            expected[table].difference_update(columns)
+    print("Think2Act schema differences", sorted(name for name in found if actual[name]!=expected[name]))
+    return None
+
+
 def upgrade():
     if os.getenv("VERCEL_ENV") != "production":
         raise RuntimeError("Production build required")
@@ -24,15 +58,21 @@ def upgrade():
         conn.execute(text("SET LOCAL lock_timeout = '15s'"))
         conn.execute(text("SELECT pg_advisory_xact_lock(649826130)"))
         names = set(inspect(conn).get_table_names())
-        if names:
-            if not {"alembic_version","tasks","users","goals","user_profiles"} <= names:
-                print("Think2Act schema unrecognized. No changes applied.")
+        cfg.attributes["connection"] = conn
+        if names and "alembic_version" not in names:
+            legacy = legacy_revision(conn,names)
+            if not legacy:
+                raise RuntimeError("Unknown schema")
+            print("Think2Act schema matched",legacy)
+            command.stamp(cfg,legacy)
+        elif names:
+            if not {"tasks","users","goals","user_profiles"} <= names:
+                print("Think2Act schema unrecognized. No changes applied.", sorted(names & {"tasks","users","goals","user_profiles"}))
                 raise RuntimeError()
             current = conn.scalar(text("SELECT version_num FROM alembic_version"))
             if not current or not scripts.get_revision(current):
                 raise RuntimeError()
             print("Think2Act schema recognized",current)
-        cfg.attributes["connection"] = conn
         command.upgrade(cfg, "head")
         conn.execute(text("SELECT google_subject, session_version FROM users LIMIT 0"))
         conn.execute(text("SELECT job_preferences FROM user_profiles LIMIT 0"))
