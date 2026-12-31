@@ -13,7 +13,8 @@ def legacy_revision(conn, names):
     expected = {t.name:set(t.columns.keys()) for t in Base.metadata.sorted_tables}
     found = names.intersection(expected)
     print("Think2Act schema coverage",len(found),"of",len(expected),"tables")
-    if found != set(expected):
+    print("Missing Think2Act tables", sorted(set(expected)-found))
+    if len(found) < len(expected)-1:
         return None
     inspector = inspect(conn)
     actual = {name:{c["name"] for c in inspector.get_columns(name)} for name in found}
@@ -21,6 +22,7 @@ def legacy_revision(conn, names):
         from sqlalchemy import Uuid
         if any(not isinstance(c["type"], Uuid) for name in found
                for c in inspector.get_columns(name) if c["name"] == "id"):
+            print("Incompatible primary key types")
             return None
     revisions = [
         ("018_career", {"user_profiles":["job_preferences"],"resumes":["job_id"],"interview_sessions":["job_id"]}),
@@ -30,14 +32,20 @@ def legacy_revision(conn, names):
         ("014_career_accounts", {"users":["session_version","reset_digest","reset_until"],"job_postings":["user_id","source_url"],"job_applications":["follow_up_at"]}),
         ("013_learning_tasks", {"learning_path_items":["task_id"]}),
         ("012_task_source", {"tasks":["source"]}),
-        ("011_user_availability_and_activity", {}),
+        ("011_user_availability_and_activity", {"user_profiles":["experience_level","work_start_time","work_end_time","preferred_sprint_minutes","notification_preferences"]}),
+        ("010_settings_fields", {"user_profiles":["target_role","target_companies","career_mode","github_handle","linkedin_profile_url","leetcode_username"],"tasks":["dependencies"]}),
+        ("009_milestone9_decisions", {}),
     ]
     for revision, changes in revisions:
+        if revision == "010_settings_fields":
+            expected.pop("activity_events")
         if actual == expected:
             return revision
         for table, columns in changes.items():
             expected[table].difference_update(columns)
-    print("Think2Act schema differences", sorted(name for name in found if actual[name]!=expected[name]))
+    for name in sorted(found & expected.keys()):
+        if actual[name] != expected[name]:
+            print("Schema differences",name,sorted(expected[name]-actual[name]),len(actual[name]-expected[name]))
     return None
 
 
@@ -64,6 +72,7 @@ def upgrade():
             if not legacy:
                 raise RuntimeError("Unknown schema")
             print("Think2Act schema matched",legacy)
+            conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(128) PRIMARY KEY)"))
             command.stamp(cfg,legacy)
         elif names:
             if not {"tasks","users","goals","user_profiles"} <= names:
