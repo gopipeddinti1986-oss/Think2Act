@@ -43,7 +43,9 @@ async def run_async_migrations() -> None:
         from sqlalchemy.engine import make_url
         url = make_url(cfg_section["sqlalchemy.url"]).difference_update_query(["sslmode", "channel_binding"])
         cfg_section["sqlalchemy.url"] = url.render_as_string(hide_password=False)
-        cfg_section["sqlalchemy.connect_args"] = {"ssl": "verify-full"}
+        import ssl
+        import certifi
+        cfg_section["sqlalchemy.connect_args"] = {"ssl": ssl.create_default_context(cafile=certifi.where())}
     connectable = async_engine_from_config(
         cfg_section,
         prefix="sqlalchemy.",
