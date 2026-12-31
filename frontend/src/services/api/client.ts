@@ -26,7 +26,7 @@ export async function apiClient<T>(
     headers,
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && token && localStorage.getItem('t2a_token') === token) {
     if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
       localStorage.removeItem('t2a_token');
       localStorage.removeItem('t2a_user');

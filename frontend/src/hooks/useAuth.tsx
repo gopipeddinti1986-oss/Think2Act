@@ -1,5 +1,6 @@
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { User } from '@/types';
+import { ApiError } from '@/services/api/client';
 import { authApi } from '@/services/api/auth';
 
 interface AuthContextType {
@@ -27,9 +28,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (storedToken) {
         try {
           const userData = await authApi.getMe();
+          if (localStorage.getItem('t2a_token') !== storedToken) return;
           setUser(userData);
           localStorage.setItem('t2a_user', JSON.stringify(userData));
-        } catch {
+        } catch (error) {
+          // Navigation can interrupt a valid session check before the server replies.
+          if (!(error instanceof ApiError) || ![401, 403].includes(error.status)) return;
+          if (localStorage.getItem('t2a_token') !== storedToken && localStorage.getItem('t2a_token')) return;
           localStorage.removeItem('t2a_token');
           localStorage.removeItem('t2a_user');
           setUser(null);

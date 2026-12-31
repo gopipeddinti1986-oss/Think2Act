@@ -182,6 +182,10 @@ def exercise(browser, base):
         dialog.get_by_role("link").first.click()
         page.wait_for_url("**/tasks?item=*")
         page.get_by_text("Prepare diagrams", exact=True).first.wait_for()
+        # A cancelled session check during navigation should preserve the login.
+        page.route("**/api/v1/auth/me", lambda route: route.abort(), times=1)
+        with page.expect_request_failed(lambda request: request.url.endswith("/auth/me")):
+            page.goto(base + "/privacy")
         for route in ["/terms", "/privacy"]:
             page.goto(base+route)
             page.get_by_role("heading",level=1).wait_for()
